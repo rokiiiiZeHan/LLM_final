@@ -1,0 +1,6 @@
+{
+  "python.defaultInterpreterPath": "D:\\annaconda\\python.exe",
+  "python.analysis.extraPaths": [
+    "./tracking-dashboard/backend"
+  ]
+}

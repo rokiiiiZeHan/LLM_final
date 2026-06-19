@@ -1,0 +1,115 @@
+{
+  "connectors": [
+  {
+  "name": "weather_connector",
+  "status": "verified_api",
+  "domain": "weather",
+  "official_source": "Open-Meteo Forecast API",
+  "base_url": "https://api.open-meteo.com/v1/forecast",
+  "description": "Track current weather and daily forecast for a specified location using latitude and longitude.",
+  "example_queries": [
+    "Track the weather in Singapore",
+    "Show me the temperature forecast for London",
+    "Monitor daily precipitation in Tokyo"
+  ],
+  "supported_card_types": [
+    "weather_forecast"
+  ],
+  "required_fields": [
+    "latitude",
+    "longitude"
+  ],
+  "optional_fields": [
+    "location_name"
+  ],
+  "allowed_metrics": [
+    "temperature_2m",
+    "relative_humidity_2m",
+    "precipitation",
+    "weather_code",
+    "temperature_2m_max",
+    "temperature_2m_min",
+    "precipitation_sum"
+  ],
+  "unsupported": [
+    "guaranteed long-term weather prediction",
+    "weather forecast without a location"
+  ]
+    },
+    {
+  "name": "github_trending_connector",
+  "status": "verified_api",
+  "domain": "github",
+  "official_source": "GitHub REST API",
+  "base_url": "https://api.github.com/search/repositories",
+  "description": "Track newly created GitHub repositories with the most stars within a recent time window.",
+  "example_queries": [
+    "Track the most starred Python repositories this week",
+    "Show trending AI projects on GitHub",
+    "Monitor new JavaScript repositories with many stars"
+  ],
+  "supported_card_types": [
+    "github_weekly_trending"
+  ],
+  "required_fields": [
+    "days"
+  ],
+  "optional_fields": [
+    "language",
+    "limit"
+  ],
+  "allowed_metrics": [
+    "stars",
+    "forks",
+    "language",
+    "created_at",
+    "repository_count"
+  ],
+  "unsupported": [
+    "private repository tracking without authentication",
+    "guaranteed ranking of all GitHub repositories"
+  ]
+    },
+    {
+  "name": "f1_connector",
+  "status": "verified_api",
+  "domain": "f1",
+  "official_source": "OpenF1 API",
+  "base_url": "https://api.openf1.org/v1/laps",
+  "description": "Track Formula 1 driver lap data, session performance, and recent lap durations.",
+  "example_queries": [
+    "Track Leclerc's latest F1 lap times",
+    "Show recent lap performance for driver number 16",
+    "Monitor F1 lap duration for a driver"
+  ],
+  "supported_card_types": [
+    "f1_lap_tracker",
+    "f1_driver_performance"
+  ],
+  "required_fields": [
+    "driver_number"
+  ],
+  "optional_fields": [
+    "session_key"
+  ],
+  "allowed_metrics": [
+    "lap_duration",
+    "lap_number",
+    "driver_number",
+    "session_key"
+  ],
+  "unsupported": [
+    "future race result prediction",
+    "driver data without identifying driver number or driver name mapping"
+  ]
+  },
+    {
+      "name": "flight_price_connector",
+      "status": "experimental",
+      "domain": "flight_price",
+      "official_source": "Amadeus Self-Service Flight Offers Search or user-provided public page",
+      "base_url": "https://test.api.amadeus.com/v2/shopping/flight-offers",
+      "required_fields": ["origin", "destination", "departure_date"]
+    }
+  ]
+}

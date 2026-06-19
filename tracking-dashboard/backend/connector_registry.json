@@ -1,0 +1,317 @@
+{
+  "connectors": [
+    {
+      "name": "weather_connector",
+      "status": "verified_api",
+      "domain": "weather",
+      "official_source": "Open-Meteo Forecast API",
+      "base_url": "https://api.open-meteo.com/v1/forecast",
+      "description": "Used for tracking current weather conditions and daily weather forecasts by latitude and longitude.",
+      "example_queries": [
+        "\u5e2e\u6211\u8ffd\u8e2a\u65b0\u52a0\u5761\u5929\u6c14",
+        "\u76d1\u63a7\u4e1c\u4eac\u672a\u6765\u4e00\u5468\u964d\u96e8",
+        "Track weather in London"
+      ],
+      "supported_card_types": [
+        "weather_forecast"
+      ],
+      "required_fields": [
+        "latitude",
+        "longitude"
+      ],
+      "optional_fields": [
+        "location_name"
+      ],
+      "allowed_metrics": [
+        "temperature",
+        "humidity",
+        "precipitation",
+        "weather_code",
+        "temperature_max",
+        "temperature_min",
+        "temperature_2m",
+        "relative_humidity_2m",
+        "temperature_2m_max",
+        "temperature_2m_min",
+        "precipitation_sum"
+      ],
+      "unsupported": [],
+      "source_type": "verified_connector",
+      "capabilities": [
+        {
+          "domain": "weather",
+          "object_type": "city_weather",
+          "supported_operations": [
+            "track_trend",
+            "track_status"
+          ],
+          "supported_metric_intents": [
+            "temperature",
+            "humidity",
+            "precipitation",
+            "weather_forecast"
+          ],
+          "required_slots": [
+            "latitude",
+            "longitude"
+          ],
+          "optional_slots": [
+            "location_name"
+          ],
+          "output_card_types": [
+            "weather_forecast"
+          ],
+          "notes": "Supports current weather and daily forecast for a location."
+        }
+      ]
+    },
+    {
+      "name": "github_trending_connector",
+      "status": "verified_api",
+      "domain": "github",
+      "official_source": "GitHub REST API",
+      "base_url": "https://api.github.com/search/repositories",
+      "description": "Used for tracking newly created GitHub repositories that gain high star counts within a recent time window.",
+      "example_queries": [
+        "\u5e2e\u6211\u770b\u6700\u8fd1\u4e00\u5468 Python \u70ed\u95e8 GitHub \u9879\u76ee",
+        "\u8ffd\u8e2a GitHub \u4e0a\u70ed\u95e8 AI \u4ed3\u5e93",
+        "Track trending JavaScript repositories this week"
+      ],
+      "supported_card_types": [
+        "github_weekly_trending"
+      ],
+      "required_fields": [
+        "days"
+      ],
+      "optional_fields": [
+        "language",
+        "limit"
+      ],
+      "allowed_metrics": [
+        "stars",
+        "forks",
+        "language",
+        "created_at",
+        "repository_count"
+      ],
+      "unsupported": [],
+      "source_type": "verified_connector",
+      "capabilities": [
+        {
+          "domain": "github",
+          "object_type": "repository",
+          "supported_operations": [
+            "top_n_ranking"
+          ],
+          "supported_metric_intents": [
+            "stars",
+            "repository_popularity"
+          ],
+          "required_slots": [
+            "days"
+          ],
+          "optional_slots": [
+            "language",
+            "limit"
+          ],
+          "output_card_types": [
+            "github_weekly_trending"
+          ],
+          "notes": "Supports ranking recently created repositories by total stars."
+        }
+      ]
+    },
+    {
+      "name": "f1_connector",
+      "status": "verified_api",
+      "domain": "f1",
+      "official_source": "OpenF1 API",
+      "base_url": "https://api.openf1.org/v1/laps",
+      "description": "Used for tracking Formula 1 lap times, recent session performance, and driver lap-level data.",
+      "example_queries": [
+        "\u8ffd\u8e2a Leclerc \u6700\u8fd1\u7684 F1 \u5708\u901f",
+        "\u67e5\u770b 16 \u53f7\u8f66\u624b\u6700\u8fd1 lap time",
+        "Track recent F1 lap times for driver 16"
+      ],
+      "supported_card_types": [
+        "f1_lap_tracker",
+        "f1_driver_performance",
+        "f1_season_performance",
+        "f1_news"
+      ],
+      "required_fields": [
+        "driver_number"
+      ],
+      "optional_fields": [
+        "session_key",
+        "driver_name",
+        "driver",
+        "season"
+      ],
+      "allowed_metrics": [
+        "lap_duration",
+        "lap_number",
+        "driver_number",
+        "session_key",
+        "race_position",
+        "qualifying_position",
+        "points",
+        "recent_trend",
+        "latest_news",
+        "weekly_summary",
+        "position"
+      ],
+      "unsupported": [
+        "private_team_radio",
+        "driver_emotion",
+        "unverified_rumors"
+      ],
+      "source_type": "verified_connector",
+      "capabilities": [
+        {
+          "domain": "f1",
+          "object_type": "f1_driver",
+          "supported_operations": [
+            "track_performance"
+          ],
+          "supported_metric_intents": [
+            "lap_duration"
+          ],
+          "required_slots": [
+            "driver_number"
+          ],
+          "optional_slots": [
+            "driver_name",
+            "session_key"
+          ],
+          "output_card_types": [
+            "f1_lap_tracker"
+          ],
+          "notes": "Currently supports lap duration tracking. It does not support race ticket price, event ticket, or full championship standings unless additional data endpoints are added."
+        }
+      ]
+    },
+    {
+      "name": "flight_price_connector",
+      "status": "mock_fallback_only",
+      "domain": "flight_price",
+      "official_source": "Mock fallback only",
+      "base_url": "",
+      "description": "Used for simulating flight price tracking for a route and departure date. This connector does not call a real flight API in the current stage.",
+      "example_queries": [
+        "\u76d1\u63a7\u65b0\u52a0\u5761\u5230\u4e1c\u4eac\u7684\u673a\u7968\u4ef7\u683c",
+        "\u5e2e\u6211\u8ddf\u8e2a\u6d77\u53e3\u5230\u77f3\u5bb6\u5e84\u7684\u673a\u7968",
+        "Track flight ticket prices from SIN to TYO"
+      ],
+      "supported_card_types": [
+        "flight_price_tracker",
+        "flight_buying_advice"
+      ],
+      "required_fields": [
+        "origin",
+        "destination",
+        "departure_date"
+      ],
+      "optional_fields": [
+        "return_date",
+        "budget_line",
+        "currency"
+      ],
+      "allowed_metrics": [
+        "price",
+        "current_lowest_price",
+        "price_history",
+        "price_trend",
+        "buying_advice",
+        "lowest_price",
+        "price_change",
+        "current_price",
+        "budget_line"
+      ],
+      "unsupported": [
+        "Does not guarantee real-world lowest fare.",
+        "Does not scrape protected pages from Ctrip, Google Flights, or Skyscanner.",
+        "Does not perform guaranteed future price prediction."
+      ],
+      "source_type": "mock_data",
+      "capabilities": [
+        {
+          "domain": "flight_price",
+          "object_type": "flight_route",
+          "supported_operations": [
+            "track_price"
+          ],
+          "supported_metric_intents": [
+            "price",
+            "price_trend"
+          ],
+          "required_slots": [
+            "origin",
+            "destination",
+            "departure_date"
+          ],
+          "optional_slots": [
+            "return_date",
+            "currency",
+            "budget_line"
+          ],
+          "output_card_types": [
+            "flight_price_tracker"
+          ],
+          "notes": "Mock fallback only. Supports flight route price tracking, not event ticket, train ticket, commodity price, or food price."
+        }
+      ]
+    },
+    {
+      "name": "news_connector",
+      "status": "mock_fallback_only",
+      "domain": "news",
+      "official_source": "Mock fallback only",
+      "base_url": "",
+      "description": "Used for keyword-based news tracking and weekly summaries in the current mock stage.",
+      "example_queries": [
+        "\u6bcf\u5468\u603b\u7ed3 OpenAI \u7684\u91cd\u8981\u65b0\u95fb",
+        "\u8ffd\u8e2a AI \u76d1\u7ba1\u76f8\u5173\u65b0\u95fb",
+        "Track weekly news about OpenAI"
+      ],
+      "supported_card_types": [
+        "news_summary"
+      ],
+      "required_fields": [
+        "keywords"
+      ],
+      "optional_fields": [],
+      "allowed_metrics": [
+        "latest_articles",
+        "weekly_summary",
+        "source_count",
+        "important_updates"
+      ],
+      "unsupported": [
+        "private_social_media",
+        "paywalled_content"
+      ],
+      "source_type": "mock_data",
+      "capabilities": [
+        {
+          "domain": "news",
+          "object_type": "news_topic",
+          "supported_operations": [
+            "track_status"
+          ],
+          "supported_metric_intents": [
+            "summary"
+          ],
+          "required_slots": [
+            "keywords"
+          ],
+          "optional_slots": [],
+          "output_card_types": [
+            "news_summary"
+          ],
+          "notes": "Supports keyword-based news summaries in the current mock stage."
+        }
+      ]
+    }
+  ]
+}

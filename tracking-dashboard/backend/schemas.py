@@ -1,0 +1,121 @@
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, Field
+
+
+class ParseTaskRequest(BaseModel):
+    user_query: str
+
+
+class VisualizationConfig(BaseModel):
+    chart_type: str = "line"
+    x_axis: Optional[str] = None
+    y_axis: Optional[str] = None
+    expected_data_kind: Optional[str] = None
+    expected_view_type: Optional[str] = None
+    confirmation_text: Optional[str] = None
+
+
+class CardProposal(BaseModel):
+    card_type: str
+    title: str
+    description: str
+    connector: str
+    source_type: str = "verified_connector"
+    metrics: List[str]
+    required_fields: Dict[str, Any] = Field(default_factory=dict)
+    visualization: VisualizationConfig = Field(default_factory=VisualizationConfig)
+
+
+class ParseTaskResponse(BaseModel):
+    domain: str
+    entity: Optional[str] = None
+    intent: str
+    message: str
+    proposals: List[CardProposal] = Field(default_factory=list)
+    needs_clarification: bool = False
+    clarification_questions: List[str] = Field(default_factory=list)
+    retrieved_connectors: List[str] = Field(default_factory=list)
+
+
+class ValidationRequest(BaseModel):
+    proposal: CardProposal
+
+
+class ValidationResponse(BaseModel):
+    is_valid: bool
+    errors: List[str] = Field(default_factory=list)
+
+
+class CreateCardRequest(BaseModel):
+    card_type: str
+    title: str
+    source_type: str = "verified_connector"
+    connector: str
+    source_config: Dict[str, Any] = Field(default_factory=dict)
+    metrics: List[str]
+    visualization: VisualizationConfig = Field(default_factory=VisualizationConfig)
+    alert_rules: List[Dict[str, Any]] = Field(default_factory=list)
+    schedule: Optional[str] = None
+
+
+class TrackingCard(BaseModel):
+    card_id: int
+    task_id: int
+    card_type: str
+    title: str
+    source_type: str
+    connector: str
+    source_config: Dict[str, Any] = Field(default_factory=dict)
+    metrics: List[str]
+    visualization: VisualizationConfig = Field(default_factory=VisualizationConfig)
+    alert_rules: List[Dict[str, Any]] = Field(default_factory=list)
+    latest_data: Dict[str, Any] = Field(default_factory=dict)
+    history_data: List[Dict[str, Any]] = Field(default_factory=list)
+    ai_summary: str = ""
+    schedule: Optional[str] = None
+    canonical_key: Optional[str] = None
+    is_archived: bool = False
+    archived_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CreateCardResponse(BaseModel):
+    message: str
+    card: TrackingCard
+    created: bool = True
+    duplicate: bool = False
+    existing_card_id: Optional[int] = None
+
+
+class UpdateCardRequest(BaseModel):
+    title: Optional[str] = None
+    source_config: Optional[Dict[str, Any]] = None
+    schedule: Optional[str] = None
+    visualization: Optional[VisualizationConfig] = None
+
+
+class UpdateCardResponse(BaseModel):
+    message: str
+    card: Optional[TrackingCard] = None
+    updated: bool = True
+    duplicate: bool = False
+    existing_card_id: Optional[int] = None
+
+
+class DeleteCardResponse(BaseModel):
+    message: str
+    archived: bool = True
+    card_id: int
+
+
+class RefreshCardResponse(BaseModel):
+    message: str
+    card: TrackingCard
+
+
+class SummaryResponse(BaseModel):
+    card_id: int
+    ai_summary: str
