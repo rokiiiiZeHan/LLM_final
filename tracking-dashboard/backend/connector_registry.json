@@ -167,6 +167,71 @@
         "unverified_rumors"
       ],
       "source_type": "verified_connector",
+      "supported_entities": [
+        {
+          "entity_type": "f1_driver",
+          "driver_name": "Charles Leclerc",
+          "driver_number": 16,
+          "aliases": ["Leclerc", "Charles Leclerc", "勒克莱尔"],
+          "team": "Ferrari",
+          "season": "current",
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_driver",
+          "driver_name": "Max Verstappen",
+          "driver_number": 1,
+          "aliases": ["Verstappen", "Max Verstappen", "维斯塔潘"],
+          "team": "Red Bull",
+          "season": "current",
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_driver",
+          "driver_name": "Lewis Hamilton",
+          "driver_number": 44,
+          "aliases": ["Hamilton", "Lewis Hamilton", "汉密尔顿"],
+          "team": "Ferrari",
+          "season": "current",
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_driver",
+          "driver_name": "Lando Norris",
+          "driver_number": 4,
+          "aliases": ["Norris", "Lando Norris", "诺里斯"],
+          "team": "McLaren",
+          "season": "current",
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_driver",
+          "driver_name": "Oscar Piastri",
+          "driver_number": 81,
+          "aliases": ["Piastri", "Oscar Piastri", "皮亚斯特里"],
+          "team": "McLaren",
+          "season": "current",
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_driver",
+          "driver_name": "George Russell",
+          "driver_number": 63,
+          "aliases": ["Russell", "George Russell", "拉塞尔"],
+          "team": "Mercedes",
+          "season": "current",
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_driver",
+          "driver_name": "Carlos Sainz",
+          "driver_number": 55,
+          "aliases": ["Sainz", "Carlos Sainz", "塞恩斯"],
+          "team": "Williams",
+          "season": "current",
+          "source": "connector_entity_index"
+        }
+      ],
       "capabilities": [
         {
           "domain": "f1",

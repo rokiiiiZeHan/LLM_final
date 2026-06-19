@@ -24,6 +24,17 @@ export function parseTask(userQuery) {
   });
 }
 
+export function clarifyTask({ pending_plan_id, answer, selected_candidate_id }) {
+  return request("/api/clarify-task", {
+    method: "POST",
+    body: JSON.stringify({
+      pending_plan_id,
+      answer: answer || null,
+      selected_candidate_id: selected_candidate_id || null,
+    }),
+  });
+}
+
 export function createCardFromProposal(proposal) {
   return request("/api/cards", {
     method: "POST",

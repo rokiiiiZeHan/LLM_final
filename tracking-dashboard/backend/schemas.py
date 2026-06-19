@@ -29,6 +29,7 @@ class CardProposal(BaseModel):
 
 
 class ParseTaskResponse(BaseModel):
+    status: str = "ready"
     domain: str
     entity: Optional[str] = None
     intent: str
@@ -37,6 +38,28 @@ class ParseTaskResponse(BaseModel):
     needs_clarification: bool = False
     clarification_questions: List[str] = Field(default_factory=list)
     retrieved_connectors: List[str] = Field(default_factory=list)
+    planner_source: str = "rule_fallback"
+    tracking_plan: Optional[Dict[str, Any]] = None
+    llm_confidence: Optional[float] = None
+    llm_validation_status: Optional[str] = None
+    llm_error: Optional[str] = None
+    unsupported_reason: Optional[str] = None
+    planner_notes: Optional[str] = None
+    resolver_status: Optional[str] = None
+    resolver_candidates: List[Dict[str, Any]] = Field(default_factory=list)
+    resolver_warnings: List[str] = Field(default_factory=list)
+    pending_plan_id: Optional[str] = None
+    pending_task_spec: Optional[Dict[str, Any]] = None
+
+
+class ClarifyTaskRequest(BaseModel):
+    pending_plan_id: str
+    answer: Optional[str] = None
+    selected_candidate_id: Optional[str] = None
+
+
+class ClarifyTaskResponse(ParseTaskResponse):
+    pass
 
 
 class ValidationRequest(BaseModel):

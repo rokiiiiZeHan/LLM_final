@@ -23,12 +23,14 @@ from database import (
     update_card_data,
     update_card_record,
 )
-from llm_parser import parse_user_task
+from llm_parser import clarify_pending_task, parse_user_task
 from connectors.connector_runner import run_connector
 from mock_connectors import generate_mock_summary, get_mock_latest_data, history_points
 from schemas import (
     CreateCardRequest,
     CreateCardResponse,
+    ClarifyTaskRequest,
+    ClarifyTaskResponse,
     DeleteCardResponse,
     ParseTaskRequest,
     ParseTaskResponse,
@@ -99,6 +101,27 @@ def parse_task(request: ParseTaskRequest) -> ParseTaskResponse:
         )
 
     return response
+
+
+@app.post("/api/clarify-task", response_model=ClarifyTaskResponse)
+def clarify_task(request: ClarifyTaskRequest) -> ClarifyTaskResponse:
+    response = clarify_pending_task(
+        pending_plan_id=request.pending_plan_id,
+        answer=request.answer,
+        selected_candidate_id=request.selected_candidate_id,
+    )
+
+    for proposal in response.proposals:
+        validation = validate_proposal(proposal)
+        log_validation(
+            user_query=request.answer or request.selected_candidate_id or "[clarification]",
+            payload=proposal.model_dump(),
+            is_valid=validation.is_valid,
+            errors=validation.errors,
+            repair_attempted=False,
+        )
+
+    return ClarifyTaskResponse.model_validate(response.model_dump())
 
 
 @app.post("/api/validate-task", response_model=ValidationResponse)

@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { archiveCard, createCardFromProposal, listCards, parseTask, refreshCard, updateCard } from "./api.js";
+import {
+  archiveCard,
+  clarifyTask,
+  createCardFromProposal,
+  listCards,
+  parseTask,
+  refreshCard,
+  updateCard,
+} from "./api.js";
 import { Dashboard } from "./components/Dashboard.jsx";
 
 const quickStarts = [
@@ -68,10 +76,27 @@ const connectorPresets = [
   },
 ];
 
-function AssistantMessage({ message, loading, onConfirmProposal, onDismissProposals }) {
+function AssistantMessage({
+  message,
+  loading,
+  onConfirmProposal,
+  onDismissProposals,
+  onSubmitClarification,
+}) {
+  const [clarificationAnswer, setClarificationAnswer] = useState("");
+  const [selectedCandidateId, setSelectedCandidateId] = useState("");
+
   return (
     <div className={`message ${message.role}`}>
       <p>{message.text}</p>
+
+      {message.meta?.length ? (
+        <div className="proposalMetaRow">
+          {message.meta.map((item) => (
+            <span key={`${message.id}-${item}`}>{item}</span>
+          ))}
+        </div>
+      ) : null}
 
       {message.questions?.length ? (
         <div className="questionStack">
@@ -80,6 +105,33 @@ function AssistantMessage({ message, loading, onConfirmProposal, onDismissPropos
           ))}
         </div>
       ) : null}
+
+      {message.resolverCandidates?.length ? (
+        <div className="candidateStack">
+          {message.resolverCandidates.map((candidate, index) => (
+            <button
+              key={`${message.id}-candidate-${index}`}
+              type="button"
+              className={`candidateCard ${selectedCandidateId === candidate.id ? "selected" : ""}`}
+              disabled={loading}
+              onClick={() => setSelectedCandidateId(candidate.id)}
+            >
+              <strong>{formatResolverCandidate(candidate)}</strong>
+              <small>{formatResolverCandidateMeta(candidate)}</small>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {message.resolverWarnings?.length ? (
+        <div className="warningStack">
+          {message.resolverWarnings.map((warning) => (
+            <span key={warning}>{warning}</span>
+          ))}
+        </div>
+      ) : null}
+
+      {message.unsupportedReason ? <p className="proposalConfirmation">{message.unsupportedReason}</p> : null}
 
       {message.proposals?.length ? (
         <div className="proposalStack">
@@ -134,6 +186,34 @@ function AssistantMessage({ message, loading, onConfirmProposal, onDismissPropos
           ))}
         </div>
       ) : null}
+
+      {message.pendingPlanId && message.needsClarification ? (
+        <div className="clarificationComposer">
+          <textarea
+            value={clarificationAnswer}
+            onChange={(event) => setClarificationAnswer(event.target.value)}
+            placeholder="Add the missing detail or choose a candidate above."
+          />
+          <div className="proposalActions">
+            <button
+              type="button"
+              className="primaryButton"
+              disabled={loading || (!clarificationAnswer.trim() && !selectedCandidateId)}
+              onClick={() => {
+                onSubmitClarification({
+                  pendingPlanId: message.pendingPlanId,
+                  answer: clarificationAnswer.trim(),
+                  selectedCandidateId,
+                });
+                setClarificationAnswer("");
+                setSelectedCandidateId("");
+              }}
+            >
+              {loading ? "Submitting" : "Submit clarification"}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -177,6 +257,7 @@ function ChatDrawer({
   onQuickStart,
   onConfirmProposal,
   onDismissProposals,
+  onSubmitClarification,
   onCreatePreset,
 }) {
   if (!open) return null;
@@ -220,6 +301,7 @@ function ChatDrawer({
               loading={loading}
               onConfirmProposal={onConfirmProposal}
               onDismissProposals={onDismissProposals}
+              onSubmitClarification={onSubmitClarification}
             />
           ))}
         </div>
@@ -244,6 +326,53 @@ function countByConnector(cards, connector) {
   return cards.filter((card) => card.connector === connector).length;
 }
 
+function buildMessageMeta(result) {
+  const meta = [];
+  if (result.status) meta.push(`Response: ${result.status}`);
+  if (result.planner_source) meta.push(`Planner: ${result.planner_source}`);
+  if (result.tracking_plan?.source_strategy) meta.push(`Strategy: ${result.tracking_plan.source_strategy}`);
+  if (result.tracking_plan?.status) meta.push(`Status: ${result.tracking_plan.status}`);
+  if (result.resolver_status) meta.push(`Resolver: ${result.resolver_status}`);
+  return meta;
+}
+
+function formatResolverCandidate(candidate) {
+  return (
+    candidate.label ||
+    candidate.location_name ||
+    candidate.driver_name ||
+    candidate.code ||
+    candidate.country ||
+    "Candidate"
+  );
+}
+
+function formatResolverCandidateMeta(candidate) {
+  const parts = [
+    candidate.country,
+    candidate.team,
+    candidate.driver_number ? `#${candidate.driver_number}` : null,
+    candidate.code,
+  ].filter(Boolean);
+  return parts.join(" · ") || "Needs confirmation";
+}
+
+function buildAssistantMessage(result) {
+  return {
+    id: crypto.randomUUID(),
+    role: "assistant",
+    text: result.message,
+    proposals: result.proposals,
+    questions: result.clarification_questions,
+    meta: buildMessageMeta(result),
+    unsupportedReason: result.unsupported_reason,
+    resolverCandidates: result.resolver_candidates,
+    resolverWarnings: result.resolver_warnings,
+    pendingPlanId: result.pending_plan_id,
+    needsClarification: result.needs_clarification,
+  };
+}
+
 export default function App() {
   const [cards, setCards] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -254,6 +383,7 @@ export default function App() {
       id: "welcome",
       role: "assistant",
       text: "Describe what you want to track. I will plan first, then wait for your confirmation before creating a card.",
+      meta: ["Planner: rule_fallback"],
     },
   ]);
   const [loading, setLoading] = useState(false);
@@ -287,34 +417,45 @@ export default function App() {
     try {
       const result = await parseTask(nextQuery);
       setConversationContext(nextQuery);
-
-      if (result.needs_clarification) {
-        setMessages((current) => [
-          ...current,
-          {
-            id: crypto.randomUUID(),
-            role: "assistant",
-            text: result.message,
-            questions: result.clarification_questions,
-          },
-        ]);
-        return;
-      }
-
-      setMessages((current) => [
-        ...current,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          text: result.message,
-          proposals: result.proposals,
-        },
-      ]);
+      setMessages((current) => [...current, buildAssistantMessage(result)]);
     } catch (err) {
       setError(err.message);
       setMessages((current) => [
         ...current,
         { id: crypto.randomUUID(), role: "assistant", text: `Planning failed: ${err.message}` },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function submitClarification({ pendingPlanId, answer, selectedCandidateId }) {
+    setMessages((current) => [
+      ...current,
+      {
+        id: crypto.randomUUID(),
+        role: "user",
+        text: answer || "Selected one candidate",
+      },
+    ]);
+    setLoading(true);
+    setError("");
+
+    try {
+      const result = await clarifyTask({
+        pending_plan_id: pendingPlanId,
+        answer,
+        selected_candidate_id: selectedCandidateId,
+      });
+      if (result.status === "needs_restart") {
+        setConversationContext("");
+      }
+      setMessages((current) => [...current, buildAssistantMessage(result)]);
+    } catch (err) {
+      setError(err.message);
+      setMessages((current) => [
+        ...current,
+        { id: crypto.randomUUID(), role: "assistant", text: `Clarification failed: ${err.message}` },
       ]);
     } finally {
       setLoading(false);
@@ -491,6 +632,7 @@ export default function App() {
         onQuickStart={(text) => runPlanner(text, "")}
         onConfirmProposal={createFromProposal}
         onDismissProposals={dismissProposals}
+        onSubmitClarification={submitClarification}
         onCreatePreset={createFromProposal}
       />
     </main>

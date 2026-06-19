@@ -1,10 +1,20 @@
 from __future__ import annotations
 
-from connector_retriever import get_connector, retrieve_connectors
+from typing import Any
+
 from capability_matcher import match_capability
+from clarification_merger import merge_clarification_answer
+from connector_retriever import get_connector, retrieve_connectors
+from entity_resolver import resolve_entities
+from llm_client import LLMPlanningError, is_deepseek_enabled
+from llm_tracking_planner import plan_with_deepseek
+from pending_plan_store import create_pending_plan, delete_pending_plan, get_pending_plan, update_pending_plan
 from schemas import CardProposal, ParseTaskResponse, VisualizationConfig
 from task_planner import build_task_spec
+from task_spec import TaskSpec
 from task_validator import validate_proposal
+from tracking_plan import TrackingPlan
+from tracking_plan_validator import validate_llm_planning_result
 
 
 def parse_task_with_retriever(user_query: str) -> ParseTaskResponse:
@@ -14,61 +24,466 @@ def parse_task_with_retriever(user_query: str) -> ParseTaskResponse:
     match_result = match_capability(task_spec)
 
     if match_result["status"] == "unsupported":
-        message = _build_unsupported_message(task_spec, match_result)
+        tracking_plan = _build_rule_tracking_plan(task_spec, match_result)
         return ParseTaskResponse(
+            status="unsupported",
             domain=task_spec.domain or "unknown",
             entity=task_spec.target_entity,
             intent=task_spec.operation or "unknown",
-            message=message,
+            message=_build_unsupported_message(task_spec, match_result),
             needs_clarification=True,
             clarification_questions=[],
             retrieved_connectors=retrieved_names,
+            planner_source="rule_fallback",
+            tracking_plan=tracking_plan.model_dump(),
+            llm_validation_status="rule_only",
+            unsupported_reason=task_spec.unsupported_reason or match_result.get("reason"),
         )
 
     if match_result["status"] == "needs_clarification":
+        questions = _build_clarification_questions(task_spec.domain or "unknown", match_result["missing_slots"])
+        tracking_plan = _build_rule_tracking_plan(task_spec, match_result, clarification_questions=questions)
+        pending_plan_id = _save_pending_plan(
+            None,
+            task_spec,
+            tracking_plan,
+            context={
+                "retrieved_connectors": retrieved_names,
+                "planner_source": "rule_fallback",
+                "llm_validation_status": "rule_only",
+                "missing_slots": match_result["missing_slots"],
+                "clarification_questions": questions,
+                "clarification_source": "matcher",
+            },
+        )
         return ParseTaskResponse(
+            status="needs_clarification",
             domain=task_spec.domain or "unknown",
             entity=task_spec.target_entity,
             intent=task_spec.operation or "unknown",
             message=_build_clarification_message(task_spec),
             needs_clarification=True,
-            clarification_questions=_build_clarification_questions(task_spec.domain or "unknown", match_result["missing_slots"]),
+            clarification_questions=questions,
             retrieved_connectors=retrieved_names,
+            planner_source="rule_fallback",
+            tracking_plan=tracking_plan.model_dump(),
+            llm_validation_status="rule_only",
+            pending_plan_id=pending_plan_id,
+            pending_task_spec=task_spec.model_dump(),
         )
 
     proposal = _build_proposal(task_spec, match_result["connector"], match_result["card_type"])
     validation = validate_proposal(proposal)
     if not validation.is_valid:
+        tracking_plan = _build_rule_tracking_plan(task_spec, match_result, clarification_questions=validation.errors)
+        pending_plan_id = _save_pending_plan(
+            None,
+            task_spec,
+            tracking_plan,
+            context={
+                "retrieved_connectors": retrieved_names,
+                "planner_source": "rule_fallback",
+                "llm_validation_status": "rule_only",
+                "missing_slots": [],
+                "clarification_questions": validation.errors,
+                "clarification_source": "proposal_validation",
+            },
+        )
         return ParseTaskResponse(
+            status="needs_clarification",
             domain=task_spec.domain or "unknown",
             entity=task_spec.target_entity,
             intent=task_spec.operation or "unknown",
-            message="\u6211\u5df2\u7ecf\u8bc6\u522b\u5230\u4efb\u52a1\u65b9\u5411\uff0c\u4f46\u521b\u5efa\u5361\u7247\u524d\u8fd8\u9700\u8981\u8865\u8db3\u5fc5\u8981\u4fe1\u606f\u3002",
+            message="I understood the task direction, but some required fields still need confirmation before a card can be created.",
             needs_clarification=True,
             clarification_questions=validation.errors,
             retrieved_connectors=retrieved_names,
+            planner_source="rule_fallback",
+            tracking_plan=tracking_plan.model_dump(),
+            llm_validation_status="rule_only",
+            pending_plan_id=pending_plan_id,
+            pending_task_spec=task_spec.model_dump(),
         )
 
     return ParseTaskResponse(
+        status="ready",
         domain=task_spec.domain or "unknown",
         entity=task_spec.target_entity,
         intent=task_spec.operation or "unknown",
-        message=_build_success_message(task_spec, proposal),
+        message=_build_success_message(task_spec),
         proposals=[proposal],
         needs_clarification=False,
         clarification_questions=[],
         retrieved_connectors=retrieved_names,
+        planner_source="rule_fallback",
+        tracking_plan=_build_rule_tracking_plan(task_spec, match_result, proposal=proposal).model_dump(),
+        llm_validation_status="rule_only",
     )
 
 
 def parse_user_task(user_query: str) -> ParseTaskResponse:
-    return parse_task_with_retriever(user_query)
+    if not is_deepseek_enabled():
+        fallback = parse_task_with_retriever(user_query)
+        fallback.llm_validation_status = "skipped_no_key"
+        return fallback
+
+    retriever_candidates = retrieve_connectors(user_query, top_k=3)
+    retrieved_names = [item["name"] for item in retriever_candidates]
+
+    try:
+        llm_result = plan_with_deepseek(user_query)
+        validation = validate_llm_planning_result(llm_result)
+        if not validation["is_valid"]:
+            fallback = parse_task_with_retriever(user_query)
+            fallback.retrieved_connectors = retrieved_names
+            fallback.llm_validation_status = "invalid_fallback"
+            fallback.llm_error = "; ".join(validation["errors"])
+            return fallback
+
+        return _finalize_task_plan(
+            task_spec=validation["task_spec"],
+            tracking_plan=validation["tracking_plan"],
+            retrieved_names=retrieved_names,
+            planner_source="deepseek",
+            llm_validation_status="valid",
+            planner_notes=validation.get("planner_notes"),
+            llm_confidence=validation.get("confidence"),
+        )
+    except LLMPlanningError as exc:
+        fallback = parse_task_with_retriever(user_query)
+        fallback.retrieved_connectors = retrieved_names
+        fallback.llm_validation_status = "api_error_fallback"
+        fallback.llm_error = str(exc)
+        return fallback
+    except Exception as exc:
+        fallback = parse_task_with_retriever(user_query)
+        fallback.retrieved_connectors = retrieved_names
+        fallback.llm_validation_status = "unexpected_fallback"
+        fallback.llm_error = f"{exc.__class__.__name__}: {exc}"
+        return fallback
 
 
-def _build_proposal(task_spec, connector_name: str, card_type: str) -> CardProposal:
+def clarify_pending_task(
+    pending_plan_id: str,
+    answer: str | None = None,
+    selected_candidate_id: str | None = None,
+) -> ParseTaskResponse:
+    pending_plan = get_pending_plan(pending_plan_id)
+    if pending_plan is None:
+        return ParseTaskResponse(
+            status="needs_restart",
+            domain="unknown",
+            entity=None,
+            intent="unknown",
+            message="This clarification session has expired. Please restate the full tracking request.",
+            needs_clarification=False,
+            clarification_questions=[],
+            planner_source="rule_fallback",
+        )
+
+    updated_task_spec, updated_tracking_plan, merge_context = merge_clarification_answer(
+        pending_plan["task_spec"],
+        pending_plan["tracking_plan"],
+        answer,
+        selected_candidate_id,
+        context=pending_plan.get("context"),
+    )
+
+    task_spec = TaskSpec.model_validate(updated_task_spec)
+    tracking_plan = TrackingPlan.model_validate(updated_tracking_plan)
+    context = dict(pending_plan.get("context") or {})
+    context.update(merge_context)
+
+    return _finalize_task_plan(
+        task_spec=task_spec,
+        tracking_plan=tracking_plan,
+        retrieved_names=context.get("retrieved_connectors", []),
+        planner_source=context.get("planner_source", "rule_fallback"),
+        llm_validation_status=context.get("llm_validation_status", "clarification"),
+        planner_notes=context.get("planner_notes"),
+        llm_confidence=context.get("llm_confidence"),
+        pending_plan_id=pending_plan_id,
+        pending_context=context,
+    )
+
+
+def _finalize_task_plan(
+    task_spec: TaskSpec,
+    tracking_plan: TrackingPlan,
+    retrieved_names: list[str],
+    planner_source: str,
+    llm_validation_status: str,
+    planner_notes: str | None,
+    llm_confidence: float | None,
+    pending_plan_id: str | None = None,
+    pending_context: dict[str, Any] | None = None,
+) -> ParseTaskResponse:
+    resolver_result = resolve_entities(task_spec.model_dump(), tracking_plan.model_dump())
+    task_spec, tracking_plan = _apply_resolver_updates(task_spec, tracking_plan, resolver_result)
+
+    if tracking_plan.source_strategy == "page_monitor":
+        if resolver_result["status"] in {"ambiguous", "unresolved"}:
+            tracking_plan = _with_clarification(tracking_plan, resolver_result["clarification_questions"])
+            return _build_pending_response(
+                task_spec=task_spec,
+                tracking_plan=tracking_plan,
+                retrieved_names=retrieved_names,
+                planner_source=planner_source,
+                llm_validation_status=llm_validation_status,
+                planner_notes=planner_notes,
+                llm_confidence=llm_confidence,
+                message=tracking_plan.confirmation_text
+                or "This looks like a page monitoring task, but a public URL is still required.",
+                questions=resolver_result["clarification_questions"],
+                resolver_result=resolver_result,
+                clarification_source="resolver",
+                pending_plan_id=pending_plan_id,
+                pending_context=pending_context,
+            )
+
+        _clear_pending_plan(pending_plan_id)
+        return _build_page_monitor_response(
+            task_spec=task_spec,
+            tracking_plan=tracking_plan,
+            retrieved_names=retrieved_names,
+            planner_notes=planner_notes,
+            llm_confidence=llm_confidence,
+            resolver_result=resolver_result,
+            planner_source=planner_source,
+            llm_validation_status=llm_validation_status,
+        )
+
+    if resolver_result["status"] in {"ambiguous", "unresolved"}:
+        tracking_plan = _with_clarification(tracking_plan, resolver_result["clarification_questions"])
+        return _build_pending_response(
+            task_spec=task_spec,
+            tracking_plan=tracking_plan,
+            retrieved_names=retrieved_names,
+            planner_source=planner_source,
+            llm_validation_status=llm_validation_status,
+            planner_notes=planner_notes,
+            llm_confidence=llm_confidence,
+            message=_build_resolution_message(task_spec, resolver_result),
+            questions=resolver_result["clarification_questions"],
+            resolver_result=resolver_result,
+            clarification_source="resolver",
+            pending_plan_id=pending_plan_id,
+            pending_context=pending_context,
+        )
+
+    match_result = match_capability(task_spec)
+    if match_result["status"] == "unsupported":
+        _clear_pending_plan(pending_plan_id)
+        tracking_plan = _with_status(tracking_plan, "unsupported")
+        return ParseTaskResponse(
+            status="unsupported",
+            domain=task_spec.domain or "unknown",
+            entity=task_spec.target_entity,
+            intent=task_spec.operation or "unknown",
+            message=_build_unsupported_message(task_spec, match_result),
+            needs_clarification=True,
+            clarification_questions=[],
+            retrieved_connectors=retrieved_names,
+            planner_source=planner_source,
+            tracking_plan=tracking_plan.model_dump(),
+            llm_confidence=llm_confidence,
+            llm_validation_status=llm_validation_status,
+            unsupported_reason=task_spec.unsupported_reason or match_result.get("reason"),
+            planner_notes=planner_notes,
+            **_resolver_response_fields(resolver_result),
+        )
+
+    if match_result["status"] == "needs_clarification":
+        questions = tracking_plan.clarification_questions or _build_clarification_questions(
+            task_spec.domain or "unknown",
+            match_result["missing_slots"],
+        )
+        tracking_plan = _with_clarification(tracking_plan, questions)
+        return _build_pending_response(
+            task_spec=task_spec,
+            tracking_plan=tracking_plan,
+            retrieved_names=retrieved_names,
+            planner_source=planner_source,
+            llm_validation_status=llm_validation_status,
+            planner_notes=planner_notes,
+            llm_confidence=llm_confidence,
+            message=tracking_plan.confirmation_text or _build_clarification_message(task_spec),
+            questions=questions,
+            resolver_result=resolver_result,
+            clarification_source="matcher",
+            pending_plan_id=pending_plan_id,
+            pending_context={**(pending_context or {}), "missing_slots": match_result["missing_slots"]},
+        )
+
+    proposal = _build_proposal(task_spec, match_result["connector"], match_result["card_type"], tracking_plan=tracking_plan)
+    proposal_validation = validate_proposal(proposal)
+    if not proposal_validation.is_valid:
+        tracking_plan = _with_clarification(tracking_plan, proposal_validation.errors)
+        return _build_pending_response(
+            task_spec=task_spec,
+            tracking_plan=tracking_plan,
+            retrieved_names=retrieved_names,
+            planner_source=planner_source,
+            llm_validation_status=llm_validation_status,
+            planner_notes=planner_notes,
+            llm_confidence=llm_confidence,
+            message="I understood the task direction, but some required fields still need confirmation before a card can be created.",
+            questions=proposal_validation.errors,
+            resolver_result=resolver_result,
+            clarification_source="proposal_validation",
+            pending_plan_id=pending_plan_id,
+            pending_context=pending_context,
+        )
+
+    _clear_pending_plan(pending_plan_id)
+    tracking_plan = _with_status(tracking_plan, "ready")
+    return ParseTaskResponse(
+        status="ready",
+        domain=task_spec.domain or "unknown",
+        entity=task_spec.target_entity,
+        intent=task_spec.operation or "unknown",
+        message=_build_success_message(task_spec),
+        proposals=[proposal],
+        needs_clarification=False,
+        clarification_questions=[],
+        retrieved_connectors=retrieved_names,
+        planner_source=planner_source,
+        tracking_plan=tracking_plan.model_dump(),
+        llm_confidence=llm_confidence,
+        llm_validation_status=llm_validation_status,
+        planner_notes=planner_notes,
+        **_resolver_response_fields(resolver_result),
+    )
+
+
+def _build_pending_response(
+    task_spec: TaskSpec,
+    tracking_plan: TrackingPlan,
+    retrieved_names: list[str],
+    planner_source: str,
+    llm_validation_status: str,
+    planner_notes: str | None,
+    llm_confidence: float | None,
+    message: str,
+    questions: list[str],
+    resolver_result: dict[str, Any],
+    clarification_source: str,
+    pending_plan_id: str | None,
+    pending_context: dict[str, Any] | None,
+) -> ParseTaskResponse:
+    next_pending_plan_id = _save_pending_plan(
+        pending_plan_id,
+        task_spec,
+        tracking_plan,
+        context={
+            **(pending_context or {}),
+            "retrieved_connectors": retrieved_names,
+            "planner_source": planner_source,
+            "llm_validation_status": llm_validation_status,
+            "planner_notes": planner_notes,
+            "llm_confidence": llm_confidence,
+            "candidates": resolver_result.get("candidates", []),
+            "clarification_questions": questions,
+            "clarification_source": clarification_source,
+            "missing_slots": resolver_result.get("missing_slots", []) or (pending_context or {}).get("missing_slots", []),
+        },
+    )
+    return ParseTaskResponse(
+        status="needs_clarification",
+        domain=task_spec.domain or "unknown",
+        entity=task_spec.target_entity,
+        intent=task_spec.operation or "unknown",
+        message=message,
+        needs_clarification=True,
+        clarification_questions=questions,
+        retrieved_connectors=retrieved_names,
+        planner_source=planner_source,
+        tracking_plan=tracking_plan.model_dump(),
+        llm_confidence=llm_confidence,
+        llm_validation_status=llm_validation_status,
+        planner_notes=planner_notes,
+        pending_plan_id=next_pending_plan_id,
+        pending_task_spec=task_spec.model_dump(),
+        **_resolver_response_fields(resolver_result),
+    )
+
+
+def _build_page_monitor_response(
+    task_spec: TaskSpec,
+    tracking_plan: TrackingPlan,
+    retrieved_names: list[str],
+    planner_notes: str | None,
+    llm_confidence: float | None,
+    resolver_result: dict[str, Any],
+    planner_source: str,
+    llm_validation_status: str,
+) -> ParseTaskResponse:
+    status = tracking_plan.status
+    common = dict(
+        domain=task_spec.domain or "unknown",
+        entity=task_spec.target_entity,
+        intent=task_spec.operation or "unknown",
+        retrieved_connectors=retrieved_names,
+        planner_source=planner_source,
+        tracking_plan=tracking_plan.model_dump(),
+        llm_confidence=llm_confidence,
+        llm_validation_status=llm_validation_status,
+        planner_notes=planner_notes,
+        **_resolver_response_fields(resolver_result),
+    )
+
+    if status == "unsupported":
+        return ParseTaskResponse(
+            status="unsupported",
+            message=tracking_plan.unsupported_reason or "This request is outside the supported tracking scope.",
+            needs_clarification=False,
+            clarification_questions=[],
+            unsupported_reason=tracking_plan.unsupported_reason,
+            **common,
+        )
+
+    if status == "needs_clarification":
+        questions = tracking_plan.clarification_questions or ["Please provide the public URL to monitor."]
+        return ParseTaskResponse(
+            status="needs_clarification",
+            message=tracking_plan.confirmation_text or "This looks like a page monitoring task, but a public URL is still required.",
+            needs_clarification=True,
+            clarification_questions=questions,
+            **common,
+        )
+
+    return ParseTaskResponse(
+        status=status or "ready_for_field_discovery",
+        message=tracking_plan.confirmation_text or "The page monitor plan is ready for review. No card will be created at parse time.",
+        needs_clarification=False,
+        clarification_questions=[],
+        **common,
+    )
+
+
+def _save_pending_plan(
+    pending_plan_id: str | None,
+    task_spec: TaskSpec,
+    tracking_plan: TrackingPlan,
+    context: dict[str, Any],
+) -> str:
+    task_spec_payload = task_spec.model_dump()
+    tracking_plan_payload = tracking_plan.model_dump()
+    if pending_plan_id:
+        update_pending_plan(pending_plan_id, task_spec_payload, tracking_plan_payload, context=context)
+        return pending_plan_id
+    return create_pending_plan(task_spec_payload, tracking_plan_payload, context=context)
+
+
+def _clear_pending_plan(pending_plan_id: str | None) -> None:
+    if pending_plan_id:
+        delete_pending_plan(pending_plan_id)
+
+
+def _build_proposal(task_spec, connector_name: str, card_type: str, tracking_plan: TrackingPlan | None = None) -> CardProposal:
     connector = get_connector(connector_name) or {}
     source_type = connector.get("source_type", "verified_connector")
-    expected = _expected_view_metadata(task_spec)
+    expected = _expected_view_metadata(task_spec, tracking_plan=tracking_plan)
 
     if connector_name == "weather_connector":
         metric_name = _weather_metric_name(task_spec.metric_intent or "temperature")
@@ -150,99 +565,257 @@ def _weather_metric_name(metric_intent: str) -> str:
     return "temperature_2m_max"
 
 
-def _expected_view_metadata(task_spec) -> dict:
+def _expected_view_metadata(task_spec, tracking_plan: TrackingPlan | None = None) -> dict[str, Any]:
+    metadata: dict[str, Any] = {}
+    if tracking_plan is not None:
+        if tracking_plan.view.expected_data_kind:
+            metadata["expected_data_kind"] = tracking_plan.view.expected_data_kind
+        if tracking_plan.view.expected_view_type:
+            metadata["expected_view_type"] = tracking_plan.view.expected_view_type
+        if tracking_plan.confirmation_text:
+            metadata["confirmation_text"] = tracking_plan.confirmation_text
+
+    if metadata:
+        return metadata
+
     if task_spec.domain == "github":
         return {
             "expected_data_kind": "ranking",
             "expected_view_type": "composite",
-            "confirmation_text": "我将为你创建一张 GitHub 热门项目追踪卡。系统会按 stars 对最近创建的仓库进行排名，并展示项目名称、描述、语言和链接。",
+            "confirmation_text": "I will create a GitHub trending repositories card with ranking, description, language, and links.",
         }
     if task_spec.domain == "weather":
         return {
             "expected_data_kind": "time_series",
             "expected_view_type": "line_chart",
-            "confirmation_text": "我将为你创建一张天气预报追踪卡，展示未来几天的最高温、最低温和降雨量。",
+            "confirmation_text": "I will create a weather forecast tracking card for the selected location.",
         }
     if task_spec.domain == "f1":
         return {
             "expected_data_kind": "time_series",
             "expected_view_type": "line_chart",
-            "confirmation_text": "我将为你创建一张 F1 圈速追踪卡，展示指定车手最近 session 的 lap duration。",
+            "confirmation_text": "I will create an F1 lap tracking card for the selected driver.",
         }
     if task_spec.domain == "flight_price":
         return {
             "expected_data_kind": "price_history",
             "expected_view_type": "line_chart",
-            "confirmation_text": "我将为你创建一张模拟机票价格追踪卡。当前机票数据为 mock fallback，不代表真实票价。",
+            "confirmation_text": "I will create a mock flight price tracking card for the selected route.",
         }
     if task_spec.domain == "news":
         return {
             "expected_data_kind": "document_list",
             "expected_view_type": "list",
-            "confirmation_text": "我将为你创建一张新闻追踪卡，展示相关主题的新闻条目和摘要。",
+            "confirmation_text": "I will create a news summary tracking card for the selected topic.",
         }
     return {}
 
 
-def _build_success_message(task_spec, proposal: CardProposal) -> str:
+def _build_success_message(task_spec: TaskSpec) -> str:
     if task_spec.domain == "weather":
-        return f"\u6211\u5df2\u7ecf\u8bc6\u522b\u5230\u4f60\u60f3\u8ffd\u8e2a {task_spec.extracted_slots['location_name']} \u7684\u5929\u6c14\u3002"
+        location_name = task_spec.extracted_slots.get("location_name", task_spec.target_entity or "this location")
+        return f"I recognized this as a weather tracking request for {location_name}."
     if task_spec.domain == "github":
-        return "\u6211\u5df2\u7ecf\u8bc6\u522b\u5230\u8fd9\u662f GitHub \u70ed\u95e8\u4ed3\u5e93\u8ffd\u8e2a\u4efb\u52a1\u3002"
+        return "I recognized this as a GitHub trending repositories tracking request."
     if task_spec.domain == "f1":
-        return f"\u6211\u5df2\u7ecf\u8bc6\u522b\u5230\u4f60\u60f3\u8ffd\u8e2a {task_spec.extracted_slots.get('driver_name', proposal.title)} \u7684 F1 \u8868\u73b0\u3002"
+        return f"I recognized this as an F1 tracking request for {task_spec.target_entity or 'the selected driver'}."
     if task_spec.domain == "flight_price":
-        return "\u6211\u5df2\u7ecf\u8bc6\u522b\u5230\u8fd9\u662f\u673a\u7968\u4ef7\u683c\u8ffd\u8e2a\u4efb\u52a1\u3002"
+        return "I recognized this as a flight price tracking request."
     if task_spec.domain == "news":
-        return "\u6211\u5df2\u7ecf\u8bc6\u522b\u5230\u8fd9\u662f\u65b0\u95fb\u8ffd\u8e2a\u4efb\u52a1\u3002"
-    return "\u6211\u5df2\u7ecf\u8bc6\u522b\u5230\u8fd9\u662f\u4e00\u4e2a\u53d7\u652f\u6301\u7684\u8ffd\u8e2a\u4efb\u52a1\u3002"
+        return "I recognized this as a news tracking request."
+    return "I recognized this as a supported tracking request."
 
 
-def _build_clarification_message(task_spec) -> str:
+def _build_clarification_message(task_spec: TaskSpec) -> str:
     if task_spec.domain == "weather":
-        return "\u6211\u53ef\u4ee5\u652f\u6301\u8fd9\u4e2a\u5929\u6c14\u8ffd\u8e2a\u4efb\u52a1\uff0c\u4f46\u8fd8\u9700\u8981\u4e00\u4e2a\u5730\u70b9\u3002"
+        return "This weather tracking request still needs a location."
     if task_spec.domain == "github":
-        return "\u6211\u53ef\u4ee5\u652f\u6301\u8fd9\u4e2a GitHub \u8ffd\u8e2a\u4efb\u52a1\uff0c\u4f46\u8fd8\u9700\u8981\u8865\u8db3\u6392\u540d\u8303\u56f4\u4fe1\u606f\u3002"
+        return "This GitHub tracking request still needs enough ranking scope information."
     if task_spec.domain == "f1":
-        return "\u6211\u53ef\u4ee5\u652f\u6301\u8fd9\u4e2a F1 \u8ffd\u8e2a\u4efb\u52a1\uff0c\u4f46\u8fd8\u9700\u8981\u8f66\u624b\u4fe1\u606f\u3002"
+        return "This F1 tracking request still needs driver information."
     if task_spec.domain == "flight_price":
-        return "\u6211\u53ef\u4ee5\u652f\u6301\u8fd9\u4e2a\u673a\u7968\u4ef7\u683c\u4efb\u52a1\uff0c\u4f46\u822a\u7ebf\u4fe1\u606f\u8fd8\u4e0d\u5b8c\u6574\u3002"
+        return "This flight price tracking request still needs a complete route."
     if task_spec.domain == "news":
-        return "\u6211\u53ef\u4ee5\u652f\u6301\u8fd9\u4e2a\u65b0\u95fb\u4efb\u52a1\uff0c\u4f46\u8fd8\u9700\u8981\u4e3b\u9898\u5173\u952e\u8bcd\u3002"
-    return "\u5728\u521b\u5efa proposal \u4e4b\u524d\uff0c\u6211\u8fd8\u9700\u8981\u66f4\u591a\u4fe1\u606f\u3002"
+        return "This news tracking request still needs a topic keyword."
+    return "More information is required before planning can continue."
 
 
 def _build_clarification_questions(domain: str, missing_slots: list[str]) -> list[str]:
     questions: list[str] = []
     for slot in missing_slots:
         if domain == "weather" and slot == "location_name":
-            questions.append("你想追踪哪个城市或地点的天气？")
+            questions.append("Which city or location should be tracked?")
         elif domain == "github" and slot == "days":
-            questions.append("你想查看最近几天或几周的 GitHub 热门项目？")
+            questions.append("What time window should the GitHub ranking cover?")
         elif domain == "f1" and slot == "driver_number":
-            questions.append("你想追踪哪位 F1 车手？")
+            questions.append("Which F1 driver should be tracked?")
         elif domain == "flight_price" and slot == "origin":
-            questions.append("出发地是哪里？")
+            questions.append("What is the origin airport or city?")
         elif domain == "flight_price" and slot == "destination":
-            questions.append("目的地是哪里？")
+            questions.append("What is the destination airport or city?")
         elif domain == "flight_price" and slot == "departure_date":
-            questions.append("出发日期是哪一天？")
+            questions.append("What is the departure date?")
         elif domain == "news" and slot == "keywords":
-            questions.append("你想追踪哪个主题或关键词的新闻？")
+            questions.append("Which topic or keyword should the news summary follow?")
     return questions or ["Please provide the missing task details."]
 
 
-def _build_unsupported_message(task_spec, match_result: dict) -> str:
+def _build_unsupported_message(task_spec: TaskSpec, match_result: dict[str, Any]) -> str:
     if task_spec.domain == "sports":
-        return "目前系统只支持天气、GitHub 热门仓库、F1 圈速数据和模拟机票价格追踪，暂不支持这类体育任务。"
+        return "The current system only supports weather, GitHub trending repositories, F1 lap data, mock flight pricing, and mock news summaries."
     if task_spec.domain == "event_ticket":
-        return "目前系统只支持天气、GitHub 热门仓库、F1 圈速数据和模拟机票价格追踪，暂不支持赛事门票价格追踪。"
+        return "Event ticket price tracking is not supported by the current connector set."
     if task_spec.domain == "shopping_price":
-        return "目前系统只支持天气、GitHub 热门仓库、F1 圈速数据和模拟机票价格追踪，暂不支持商品或食品价格追踪。"
-    if task_spec.domain == "f1" and task_spec.metric_intent == "result_or_standing":
-        return "当前 F1 connector 只支持圈速表现，不支持成绩、积分或 standings 追踪。"
-    return (
-        task_spec.unsupported_reason
-        or match_result.get("reason")
-        or "目前系统只支持天气、GitHub 热门仓库、F1 圈速数据和模拟机票价格追踪，暂不支持该类型任务。"
+        return "Commodity or food price tracking is not supported by the current connector set."
+    if task_spec.domain == "f1" and task_spec.metric_intent in {"result_or_standing", "driver_points"}:
+        return "The current F1 connector only supports lap-duration tracking, not standings or season points."
+    return task_spec.unsupported_reason or match_result.get("reason") or "This task is not supported by the current connector set."
+
+
+def _build_rule_tracking_plan(
+    task_spec: TaskSpec,
+    match_result: dict[str, Any],
+    proposal: CardProposal | None = None,
+    clarification_questions: list[str] | None = None,
+) -> TrackingPlan:
+    status = "needs_clarification"
+    source_strategy = "known_connector"
+    unsupported_reason = None
+    confirmation_text = proposal.visualization.confirmation_text if proposal else None
+
+    if match_result["status"] == "matched":
+        status = "ready"
+    elif match_result["status"] == "unsupported":
+        status = "unsupported"
+        unsupported_reason = task_spec.unsupported_reason or match_result.get("reason")
+
+    return TrackingPlan(
+        task_type="tracking",
+        status=status,
+        source_strategy=source_strategy,
+        subject=task_spec.target_entity,
+        source={
+            "source_type": get_connector(match_result.get("connector") or "")["source_type"]
+            if match_result.get("connector") and get_connector(match_result.get("connector"))
+            else None,
+            "connector": match_result.get("connector"),
+            "source_config": dict(task_spec.extracted_slots),
+            "access_method": "unknown",
+            "requires_login": False,
+        },
+        extraction={
+            "target_metric": task_spec.metric_intent,
+            "metric_type": "ranking" if task_spec.domain == "github" else "number",
+            "fields": sorted(task_spec.extracted_slots.keys()),
+            "needs_field_discovery": False,
+        },
+        schedule={"cadence": "manual", "timezone": None},
+        view={
+            "preferred_view": proposal.visualization.chart_type if proposal else None,
+            "expected_data_kind": proposal.visualization.expected_data_kind if proposal else None,
+            "expected_view_type": proposal.visualization.expected_view_type if proposal else None,
+        },
+        safety={
+            "allow_arbitrary_code": False,
+            "allow_login_required_pages": False,
+            "user_confirmation_required": True,
+        },
+        confidence=task_spec.confidence,
+        clarification_questions=clarification_questions or [],
+        unsupported_reason=unsupported_reason,
+        confirmation_text=confirmation_text,
+        metadata={"planner_source": "rule_fallback"},
     )
+
+
+def _apply_resolver_updates(
+    task_spec: TaskSpec,
+    tracking_plan: TrackingPlan,
+    resolver_result: dict[str, Any],
+) -> tuple[TaskSpec, TrackingPlan]:
+    updates = dict(resolver_result.get("updates") or {})
+    task_spec_payload = task_spec.model_dump()
+    tracking_plan_payload = tracking_plan.model_dump()
+
+    extracted_updates = {key: value for key, value in updates.items() if key != "candidate_labels"}
+    task_spec_payload["extracted_slots"] = {**task_spec_payload.get("extracted_slots", {}), **extracted_updates}
+
+    if task_spec_payload.get("domain") == "github":
+        task_spec_payload["filters"] = {
+            **task_spec_payload.get("filters", {}),
+            **{key: value for key, value in updates.items() if key in {"language", "days", "limit"}},
+        }
+
+    target_entity = _resolved_target_entity(task_spec_payload)
+    if target_entity:
+        task_spec_payload["target_entity"] = target_entity
+
+    tracking_plan_payload.setdefault("source", {})
+    tracking_plan_payload.setdefault("extraction", {})
+    tracking_plan_payload.setdefault("metadata", {})
+    tracking_plan_payload["metadata"]["resolver"] = {
+        "status": resolver_result.get("status"),
+        "entity_type": resolver_result.get("entity_type"),
+        "source": resolver_result.get("source"),
+        "warnings": resolver_result.get("warnings", []),
+    }
+
+    source_config = dict(tracking_plan_payload["source"].get("source_config") or {})
+    source_config.update(task_spec_payload["extracted_slots"])
+    tracking_plan_payload["source"]["source_config"] = source_config
+
+    field_names = set(tracking_plan_payload["extraction"].get("fields") or [])
+    field_names.update(extracted_updates.keys())
+    tracking_plan_payload["extraction"]["fields"] = sorted(field_names)
+
+    if "candidate_labels" in updates:
+        tracking_plan_payload["extraction"]["candidate_labels"] = list(updates["candidate_labels"])
+
+    if resolver_result["status"] in {"ambiguous", "unresolved"}:
+        tracking_plan_payload["status"] = "needs_clarification"
+        tracking_plan_payload["clarification_questions"] = resolver_result.get("clarification_questions", [])
+
+    return TaskSpec.model_validate(task_spec_payload), TrackingPlan.model_validate(tracking_plan_payload)
+
+
+def _resolved_target_entity(task_spec_payload: dict[str, Any]) -> str | None:
+    extracted_slots = task_spec_payload.get("extracted_slots", {})
+    domain = task_spec_payload.get("domain")
+    if domain == "weather" and extracted_slots.get("location_name"):
+        return str(extracted_slots["location_name"])
+    if domain == "f1" and extracted_slots.get("driver_name"):
+        return str(extracted_slots["driver_name"])
+    if domain == "flight_price":
+        origin = extracted_slots.get("origin")
+        destination = extracted_slots.get("destination")
+        if origin and destination:
+            return f"{origin}-{destination}"
+    return task_spec_payload.get("target_entity")
+
+
+def _with_status(tracking_plan: TrackingPlan, status: str) -> TrackingPlan:
+    return tracking_plan.model_copy(update={"status": status})
+
+
+def _with_clarification(tracking_plan: TrackingPlan, questions: list[str]) -> TrackingPlan:
+    return tracking_plan.model_copy(update={"status": "needs_clarification", "clarification_questions": questions})
+
+
+def _build_resolution_message(task_spec: TaskSpec, resolver_result: dict[str, Any]) -> str:
+    if resolver_result["status"] == "ambiguous":
+        return "I found multiple possible matches for this tracking target and need you to choose one."
+    if task_spec.domain == "weather":
+        return "I recognized a weather tracking task, but I still need a clearer place to resolve the location."
+    if task_spec.domain == "f1":
+        return "I recognized an F1 tracking task, but I still need a clearer driver reference."
+    if task_spec.domain == "flight_price":
+        return "I recognized a flight tracking task, but some route details are still missing."
+    return "I need one more detail before this tracking plan can continue."
+
+
+def _resolver_response_fields(resolver_result: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "resolver_status": resolver_result.get("status"),
+        "resolver_candidates": resolver_result.get("candidates", []),
+        "resolver_warnings": resolver_result.get("warnings", []),
+    }
