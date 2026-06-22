@@ -35,7 +35,7 @@ def build_view_spec(data_spec: dict | DataSpec) -> dict:
                 "default_sort_key": time_field.key,
                 "default_sort_order": "asc",
             },
-            summary_cards=_summary_cards_from_records(spec.records, status_fields),
+            summary_cards=_summary_cards_from_records(spec.records, status_fields, spec.summary_record),
             warnings=[],
         ).model_dump()
 
@@ -57,7 +57,11 @@ def build_view_spec(data_spec: dict | DataSpec) -> dict:
                 "default_sort_key": measure_field.key,
                 "default_sort_order": "desc",
             },
-            summary_cards=_summary_cards_from_records(spec.records, [measure_field, category_field] if category_field else [measure_field]),
+            summary_cards=_summary_cards_from_records(
+                spec.records,
+                [measure_field, category_field] if category_field else [measure_field],
+                spec.summary_record,
+            ),
             warnings=[],
         ).model_dump()
 
@@ -82,7 +86,7 @@ def build_view_spec(data_spec: dict | DataSpec) -> dict:
             view_type="metric_cards",
             title=spec.title,
             description=spec.description,
-            summary_cards=_summary_cards_from_records(spec.records, status_fields[:4]),
+            summary_cards=_summary_cards_from_records(spec.records, status_fields[:4], spec.summary_record),
             warnings=[],
         ).model_dump()
 
@@ -106,7 +110,7 @@ def build_view_spec(data_spec: dict | DataSpec) -> dict:
                 "default_sort_key": time_field.key,
                 "default_sort_order": "asc",
             },
-            summary_cards=_summary_cards_from_records(spec.records, summary_fields),
+            summary_cards=_summary_cards_from_records(spec.records, summary_fields, spec.summary_record),
             warnings=[],
         ).model_dump()
 
@@ -151,10 +155,14 @@ def _important_columns(fields: list[DataFieldSpec], include_roles: set[str] | No
     return selected
 
 
-def _summary_cards_from_records(records: list[dict[str, Any]], fields: list[DataFieldSpec | None]) -> list[dict[str, Any]]:
-    if not records:
+def _summary_cards_from_records(
+    records: list[dict[str, Any]],
+    fields: list[DataFieldSpec | None],
+    summary_record: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    if not records and not summary_record:
         return []
-    record = records[-1]
+    record = summary_record or records[-1]
     cards: list[dict[str, Any]] = []
     for field in fields:
         if field is None:

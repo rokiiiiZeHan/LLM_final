@@ -2,19 +2,22 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   archiveCard,
+  cancelPendingPlan,
   clarifyTask,
   createCardFromProposal,
+  discoverPageMonitorFields,
   listCards,
   parseTask,
   refreshCard,
+  selectPageMonitorField,
   updateCard,
 } from "./api.js";
 import { Dashboard } from "./components/Dashboard.jsx";
 
 const quickStarts = [
-  "追踪海南到石家庄的机票价格",
-  "看最近一周 Python GitHub 热门项目",
-  "跟踪 Leclerc 最近的 F1 圈速",
+  "Track flight prices from Hainan to Shijiazhuang",
+  "Show the latest Python GitHub trending repositories",
+  "Track Leclerc's recent F1 laps",
 ];
 
 const connectorPresets = [
@@ -81,6 +84,9 @@ function AssistantMessage({
   loading,
   onConfirmProposal,
   onDismissProposals,
+  onCancelPending,
+  onDiscoverFields,
+  onSelectField,
   onSubmitClarification,
 }) {
   const [clarificationAnswer, setClarificationAnswer] = useState("");
@@ -123,6 +129,84 @@ function AssistantMessage({
         </div>
       ) : null}
 
+      {message.fieldCandidatesDiscovered ? (
+        message.fieldCandidates?.length ? (
+          <div className="candidateStack">
+            {message.fieldCandidates.map((candidate, index) => (
+              <div key={`${message.id}-${candidate.id}`} className="fieldCandidateCard">
+                <div className="fieldCandidateHeader">
+                  <div>
+                    <strong>{candidate.label || "Field"}</strong>
+                    <p>{formatCandidateSummary(candidate)}</p>
+                  </div>
+                  <div className="fieldCandidateBadgeRow">
+                    {index === 0 ? <span className="recommendedBadge">Recommended</span> : null}
+                    <span className="confidenceBadge">{formatConfidence(candidate.confidence)}</span>
+                  </div>
+                </div>
+
+                <div className="fieldCandidateMeta">
+                  <span>Type: {candidate.metric_type || "unknown"}</span>
+                  <span>Unit: {candidate.unit || "none"}</span>
+                  {candidate.normalized_value !== null && candidate.normalized_value !== undefined ? (
+                    <span>Normalized: {String(candidate.normalized_value)}</span>
+                  ) : null}
+                  <span>Source: {candidate.source_type || candidate.source || "html_text"}</span>
+                </div>
+
+                {candidate.context ? <p className="fieldCandidateContext">{candidate.context}</p> : null}
+                {candidate.warning ? <p className="cardWarning">{candidate.warning}</p> : null}
+                {candidate.selector_hint ? <p className="fieldCandidateHint">{candidate.selector_hint}</p> : null}
+                {candidate.records?.length ? (
+                  <div className="candidatePreviewList">
+                    {candidate.records.slice(0, 3).map((record, previewIndex) => (
+                      <div key={`${candidate.id}-preview-${previewIndex}`} className="candidatePreviewItem">
+                        <strong>{formatRecordHeadline(record)}</strong>
+                        <span>{formatRecordMeta(record)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+
+                <div className="proposalActions">
+                  <button
+                    type="button"
+                    className="primaryButton"
+                    disabled={loading}
+                    onClick={() => onSelectField(message.pendingPlanId, candidate.id)}
+                  >
+                    Select this field
+                  </button>
+                  <button
+                    type="button"
+                    className="secondaryButton"
+                    disabled={loading}
+                    onClick={() => onCancelPending(message.pendingPlanId)}
+                  >
+                    Cancel current plan
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="candidateEmptyState">
+            <strong>No field candidates found</strong>
+            <p>Try another public page, or cancel this plan and restate the field you want to track.</p>
+            <div className="proposalActions">
+              <button
+                type="button"
+                className="secondaryButton"
+                disabled={loading}
+                onClick={() => onCancelPending(message.pendingPlanId)}
+              >
+                Cancel current plan
+              </button>
+            </div>
+          </div>
+        )
+      ) : null}
+
       {message.resolverWarnings?.length ? (
         <div className="warningStack">
           {message.resolverWarnings.map((warning) => (
@@ -132,6 +216,27 @@ function AssistantMessage({
       ) : null}
 
       {message.unsupportedReason ? <p className="proposalConfirmation">{message.unsupportedReason}</p> : null}
+
+      {message.pageMonitorReady ? (
+        <div className="proposalActions">
+          <button
+            type="button"
+            className="primaryButton"
+            disabled={loading}
+            onClick={() => onDiscoverFields(message.pendingPlanId)}
+          >
+            {loading ? "Discovering" : "Discover fields"}
+          </button>
+          <button
+            type="button"
+            className="secondaryButton"
+            disabled={loading}
+            onClick={() => onCancelPending(message.pendingPlanId)}
+          >
+            Cancel current plan
+          </button>
+        </div>
+      ) : null}
 
       {message.proposals?.length ? (
         <div className="proposalStack">
@@ -211,6 +316,14 @@ function AssistantMessage({
             >
               {loading ? "Submitting" : "Submit clarification"}
             </button>
+            <button
+              type="button"
+              className="secondaryButton"
+              disabled={loading}
+              onClick={() => onCancelPending(message.pendingPlanId)}
+            >
+              Cancel current plan
+            </button>
           </div>
         </div>
       ) : null}
@@ -257,6 +370,9 @@ function ChatDrawer({
   onQuickStart,
   onConfirmProposal,
   onDismissProposals,
+  onCancelPending,
+  onDiscoverFields,
+  onSelectField,
   onSubmitClarification,
   onCreatePreset,
 }) {
@@ -301,6 +417,9 @@ function ChatDrawer({
               loading={loading}
               onConfirmProposal={onConfirmProposal}
               onDismissProposals={onDismissProposals}
+              onCancelPending={onCancelPending}
+              onDiscoverFields={onDiscoverFields}
+              onSelectField={onSelectField}
               onSubmitClarification={onSubmitClarification}
             />
           ))}
@@ -357,6 +476,47 @@ function formatResolverCandidateMeta(candidate) {
   return parts.join(" · ") || "Needs confirmation";
 }
 
+function formatConfidence(value) {
+  return `${Math.round(Number(value || 0) * 100)}%`;
+}
+
+function formatCandidateValue(value) {
+  if (value === null || value === undefined || value === "") {
+    return "No current value";
+  }
+  return String(value);
+}
+
+function formatCandidateSummary(candidate) {
+  if (candidate.records?.length) {
+    return formatRecordHeadline(candidate.records[0]);
+  }
+  if (candidate.metric_type === "record_list" && (!candidate.records || candidate.records.length === 0)) {
+    return "No games scheduled today";
+  }
+  return formatCandidateValue(candidate.value);
+}
+
+function formatRecordHeadline(record) {
+  if (!record) return "Preview unavailable";
+  if (record.away_team && record.home_team) {
+    const score =
+      record.away_score !== null && record.away_score !== undefined && record.home_score !== null && record.home_score !== undefined
+        ? ` | ${record.away_score} - ${record.home_score}`
+        : "";
+    return `${record.away_team} vs ${record.home_team}${score}`;
+  }
+  if (record.driver_name && record.team) {
+    return `${record.driver_name} | ${record.team}`;
+  }
+  return Object.values(record).filter(Boolean).slice(0, 2).join(" | ") || "Preview unavailable";
+}
+
+function formatRecordMeta(record) {
+  const parts = [record.status, record.date, record.game_time, record.box_score_link ? "Box score" : null].filter(Boolean);
+  return parts.join(" | ") || "Structured record";
+}
+
 function buildAssistantMessage(result) {
   return {
     id: crypto.randomUUID(),
@@ -370,14 +530,65 @@ function buildAssistantMessage(result) {
     resolverWarnings: result.resolver_warnings,
     pendingPlanId: result.pending_plan_id,
     needsClarification: result.needs_clarification,
+    pageMonitorReady:
+      result.tracking_plan?.source_strategy === "page_monitor" &&
+      result.tracking_plan?.source?.url &&
+      result.tracking_plan?.extraction?.needs_field_discovery,
+    fieldCandidates: [],
+    fieldCandidatesDiscovered: false,
   };
+}
+
+function buildFieldCandidatesMessage(result) {
+  return {
+    id: crypto.randomUUID(),
+    role: "assistant",
+    text: result.message,
+    meta: [`Response: ${result.status}`],
+    pendingPlanId: result.pending_plan_id,
+    fieldCandidates: result.field_candidates || [],
+    fieldCandidatesDiscovered: true,
+    needsClarification: false,
+    pageMonitorReady: false,
+  };
+}
+
+function formatPageMonitorError(error) {
+  if (!error) return "Field discovery failed.";
+  const reason = error.reason;
+  const statusCode = error.statusCode;
+
+  if (reason === "blocked_private_ip") {
+    return "This URL resolves to a private/internal network address, so it was blocked for safety.";
+  }
+  if (reason === "blocked_localhost") {
+    return "Localhost and internal-only hosts are blocked in safe page monitor mode.";
+  }
+  if (reason === "blocked_redirect_target") {
+    return "The remote site redirected this request to a blocked non-public target.";
+  }
+  if (reason === "dns_resolution_failed") {
+    return "The domain could not be resolved. Please check the URL.";
+  }
+  if (reason === "remote_blocked" || statusCode === 403 || statusCode === 429) {
+    return "The remote site blocked this request or requires browser access. Try another public static page.";
+  }
+  if (reason === "remote_rate_limited") {
+    return "The remote site rate-limited this request. Try again later or use another page.";
+  }
+  if (reason === "no_field_candidates") {
+    return "No field candidates found. Try a page with visible text, tables, or static data.";
+  }
+  if (reason === "js_rendered_page") {
+    return "This page appears to rely on JavaScript rendering, which is not supported in the safe page monitor mode.";
+  }
+  return error.message || "Field discovery failed.";
 }
 
 export default function App() {
   const [cards, setCards] = useState([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [input, setInput] = useState("");
-  const [conversationContext, setConversationContext] = useState("");
   const [messages, setMessages] = useState([
     {
       id: "welcome",
@@ -390,6 +601,7 @@ export default function App() {
   const [error, setError] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [busyCardId, setBusyCardId] = useState(null);
+  const [activePendingPlanId, setActivePendingPlanId] = useState(null);
 
   useEffect(() => {
     loadCards(includeArchived);
@@ -404,19 +616,69 @@ export default function App() {
     }
   }
 
-  async function runPlanner(visibleText, contextText = conversationContext) {
+  function syncPendingState(result) {
+    const hasProposal = Array.isArray(result.proposals) && result.proposals.length > 0;
+    const isTerminal =
+      result.status === "unsupported" ||
+      result.status === "cancelled" ||
+      result.status === "expired" ||
+      result.status === "ready" ||
+      hasProposal;
+
+    if (result.status === "needs_clarification" && result.pending_plan_id) {
+      setActivePendingPlanId(result.pending_plan_id);
+      return;
+    }
+
+    if (result.status === "ready_for_field_discovery" && result.pending_plan_id) {
+      setActivePendingPlanId(result.pending_plan_id);
+      return;
+    }
+
+    if (!isTerminal && result.pending_plan_id) {
+      setActivePendingPlanId(result.pending_plan_id);
+      return;
+    }
+
+    setActivePendingPlanId(null);
+  }
+
+  async function clearPendingPlan(pendingPlanId = activePendingPlanId, showMessage = true) {
+    if (!pendingPlanId) return;
+    setLoading(true);
+    setError("");
+    try {
+      await cancelPendingPlan(pendingPlanId);
+      setActivePendingPlanId(null);
+      if (showMessage) {
+        setMessages((current) => [
+          ...current,
+          { id: crypto.randomUUID(), role: "assistant", text: "Current pending tracking plan has been cancelled." },
+        ]);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function runPlanner(visibleText) {
     const userText = visibleText.trim();
     if (!userText) return;
 
-    const nextQuery = contextText ? `${contextText}. Additional info: ${userText}` : userText;
     setMessages((current) => [...current, { id: crypto.randomUUID(), role: "user", text: userText }]);
     setInput("");
     setLoading(true);
     setError("");
 
     try {
-      const result = await parseTask(nextQuery);
-      setConversationContext(nextQuery);
+      if (activePendingPlanId) {
+        await cancelPendingPlan(activePendingPlanId);
+        setActivePendingPlanId(null);
+      }
+      const result = await parseTask(userText);
+      syncPendingState(result);
       setMessages((current) => [...current, buildAssistantMessage(result)]);
     } catch (err) {
       setError(err.message);
@@ -447,15 +709,52 @@ export default function App() {
         answer,
         selected_candidate_id: selectedCandidateId,
       });
-      if (result.status === "needs_restart") {
-        setConversationContext("");
-      }
+      syncPendingState(result);
       setMessages((current) => [...current, buildAssistantMessage(result)]);
     } catch (err) {
       setError(err.message);
       setMessages((current) => [
         ...current,
         { id: crypto.randomUUID(), role: "assistant", text: `Clarification failed: ${err.message}` },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleDiscoverFields(pendingPlanId) {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await discoverPageMonitorFields({ pending_plan_id: pendingPlanId });
+      if (result.pending_plan_id) {
+        setActivePendingPlanId(result.pending_plan_id);
+      }
+      setMessages((current) => [...current, buildFieldCandidatesMessage(result)]);
+    } catch (err) {
+      const message = formatPageMonitorError(err);
+      setError(message);
+      setMessages((current) => [
+        ...current,
+        { id: crypto.randomUUID(), role: "assistant", text: `Field discovery failed: ${message}` },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleSelectField(pendingPlanId, fieldId) {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await selectPageMonitorField({ pending_plan_id: pendingPlanId, field_id: fieldId });
+      syncPendingState(result);
+      setMessages((current) => [...current, buildAssistantMessage(result)]);
+    } catch (err) {
+      setError(err.message);
+      setMessages((current) => [
+        ...current,
+        { id: crypto.randomUUID(), role: "assistant", text: `Field selection failed: ${err.message}` },
       ]);
     } finally {
       setLoading(false);
@@ -489,7 +788,7 @@ export default function App() {
       }
 
       setDrawerOpen(false);
-      setConversationContext("");
+      setActivePendingPlanId(null);
       setMessages((current) => [
         ...current,
         { id: crypto.randomUUID(), role: "assistant", text: `Created: ${result.card.title}` },
@@ -557,6 +856,7 @@ export default function App() {
       github: countByConnector(cards, "github_trending_connector"),
       f1: countByConnector(cards, "f1_connector"),
       flight: countByConnector(cards, "flight_price_connector"),
+      pageMonitor: countByConnector(cards, "page_monitor_connector"),
     }),
     [cards]
   );
@@ -606,6 +906,10 @@ export default function App() {
             <span>Flight</span>
             <strong>{summary.flight}</strong>
           </div>
+          <div className="summaryTile mint">
+            <span>Web monitor</span>
+            <strong>{summary.pageMonitor}</strong>
+          </div>
         </section>
 
         {error ? <div className="errorBox">{error}</div> : null}
@@ -629,9 +933,12 @@ export default function App() {
         setInput={setInput}
         loading={loading}
         onSend={() => runPlanner(input)}
-        onQuickStart={(text) => runPlanner(text, "")}
+        onQuickStart={(text) => runPlanner(text)}
         onConfirmProposal={createFromProposal}
         onDismissProposals={dismissProposals}
+        onCancelPending={clearPendingPlan}
+        onDiscoverFields={handleDiscoverFields}
+        onSelectField={handleSelectField}
         onSubmitClarification={submitClarification}
         onCreatePreset={createFromProposal}
       />

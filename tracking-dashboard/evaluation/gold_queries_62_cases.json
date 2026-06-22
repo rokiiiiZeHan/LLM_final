@@ -1,0 +1,764 @@
+[
+  {
+    "id": "weather_001",
+    "query": "Track Singapore forecast",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "weather",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "weather_connector",
+      "expected_metric_intent": "weather_forecast",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false,
+      "notes": "Explicit forecast query."
+    }
+  },
+  {
+    "id": "weather_002",
+    "query": "Track Helsinki temperature",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "weather",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "weather_connector",
+      "expected_metric_intent": "temperature",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "weather_003",
+    "query": "Track Shijiazhuang weather",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "weather",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "weather_connector",
+      "expected_metric_intent": "temperature",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false,
+      "notes": "Current rule parser maps generic weather to temperature."
+    }
+  },
+  {
+    "id": "weather_004",
+    "query": "Show London forecast",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "weather",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "weather_connector",
+      "expected_metric_intent": "weather_forecast",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "weather_005",
+    "query": "Monitor Paris temperature",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "weather",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "weather_connector",
+      "expected_metric_intent": "temperature",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "weather_006",
+    "query": "帮我追踪新加坡天气预报",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "weather",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "weather_connector",
+      "expected_metric_intent": "weather_forecast",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "weather_007",
+    "query": "追踪赫尔辛基温度",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "weather",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "weather_connector",
+      "expected_metric_intent": "temperature",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "weather_008",
+    "query": "Track weather",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "weather",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "weather_connector",
+      "expected_metric_intent": "temperature",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+
+  {
+    "id": "github_001",
+    "query": "Track the top Python GitHub repositories this week",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "github",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "github_trending_connector",
+      "expected_metric_intent_any": ["stars", "repository_popularity"],
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "github_002",
+    "query": "Track trending JavaScript repos this week",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "github",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "github_trending_connector",
+      "expected_metric_intent_any": ["stars", "repository_popularity"],
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "github_003",
+    "query": "Track top TypeScript repositories in the last 30 days",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "github",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "github_trending_connector",
+      "expected_metric_intent_any": ["stars", "repository_popularity"],
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "github_004",
+    "query": "Track Rust GitHub trending repositories this month",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "github",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "github_trending_connector",
+      "expected_metric_intent_any": ["stars", "repository_popularity"],
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "github_005",
+    "query": "Track Go repositories trending this week",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "github",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "github_trending_connector",
+      "expected_metric_intent_any": ["stars", "repository_popularity"],
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "github_006",
+    "query": "Track C++ GitHub repositories this month",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "github",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "github_trending_connector",
+      "expected_metric_intent_any": ["stars", "repository_popularity"],
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "github_007",
+    "query": "追踪最近一周 Python GitHub 热门仓库",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "github",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "github_trending_connector",
+      "expected_metric_intent_any": ["stars", "repository_popularity"],
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "github_008",
+    "query": "Track GitHub trending",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "github",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "github_trending_connector",
+      "expected_metric_intent_any": ["stars", "repository_popularity"],
+      "expected_needs_clarification": false,
+      "expected_unsupported": false,
+      "notes": "Current internal parser defaults days=7 instead of asking clarification."
+    }
+  },
+
+  {
+    "id": "f1_current_001",
+    "query": "Track Leclerc season points",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_current_002",
+    "query": "Track Verstappen current points",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_current_003",
+    "query": "Track Hamilton season points",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_current_004",
+    "query": "Track Norris season points",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_current_005",
+    "query": "Track Piastri season points",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_current_006",
+    "query": "Track Ferrari team points",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "constructor_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_current_007",
+    "query": "Track McLaren constructor points",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "constructor_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_current_008",
+    "query": "Track Mercedes team points",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "constructor_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_current_009",
+    "query": "Track Red Bull constructor points",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "constructor_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_current_010",
+    "query": "追踪法拉利车队积分",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "constructor_points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+
+  {
+    "id": "f1_lap_001",
+    "query": "Track Charles Leclerc recent lap times",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "lap_duration",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_lap_002",
+    "query": "Track Verstappen lap duration",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "lap_duration",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_lap_003",
+    "query": "追踪勒克莱尔最近圈速",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "lap_duration",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_lap_004",
+    "query": "Track Norris recent lap time",
+    "expected": {
+      "expected_status": "ready",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "lap_duration",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+
+  {
+    "id": "f1_trend_001",
+    "query": "Track Leclerc points trend",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points_trend",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false,
+      "notes": "Current connector supports snapshot standings only, so this should downgrade via clarification."
+    }
+  },
+  {
+    "id": "f1_trend_002",
+    "query": "Track Leclerc points over time",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points_trend",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_trend_003",
+    "query": "追踪 Leclerc 积分变动情况",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points_trend",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_trend_004",
+    "query": "追踪法拉利车队积分趋势",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "constructor_points_trend",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_trend_005",
+    "query": "Track Ferrari constructor points trend",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "constructor_points_trend",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "f1_trend_006",
+    "query": "Track Hamilton season points change over time",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points_trend",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+
+  {
+    "id": "page_monitor_001",
+    "query": "Track the bread price on this page: https://example.com/bread",
+    "expected": {
+      "expected_status": "page_monitor",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "price",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "page_monitor_002",
+    "query": "Monitor stock status on this page: https://example.com/item",
+    "expected": {
+      "expected_status": "page_monitor",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "status",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "page_monitor_003",
+    "query": "Track ranking on this page: https://example.com/ranking",
+    "expected": {
+      "expected_status": "page_monitor",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "ranking",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "page_monitor_004",
+    "query": "Track score from this page: https://example.com/score",
+    "expected": {
+      "expected_status": "page_monitor",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "page_monitor_005",
+    "query": "Track NBA games score: https://www.nba.com/games",
+    "expected": {
+      "expected_status": "page_monitor",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "points",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "page_monitor_006",
+    "query": "追踪这个页面的面包价格：https://example.com/bread",
+    "expected": {
+      "expected_status": "page_monitor",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "price",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "page_monitor_007",
+    "query": "追踪这个页面的库存状态：https://example.com/item",
+    "expected": {
+      "expected_status": "page_monitor",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "status",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "page_monitor_008",
+    "query": "追踪这个页面的排行榜：https://example.com/ranking",
+    "expected": {
+      "expected_status": "page_monitor",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "ranking",
+      "expected_needs_clarification": false,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "page_monitor_009",
+    "query": "Track bread price",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "price",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "page_monitor_010",
+    "query": "Track NBA games score",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "sports",
+      "expected_metric_intent": "unknown",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false,
+      "notes": "Current system treats URL-less NBA score tracking as sports domain and asks for more detail via clarification path in some routes; internal rule parser may differ."
+    }
+  },
+  {
+    "id": "page_monitor_011",
+    "query": "Track score on this page",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_domain": "unknown",
+      "expected_needs_clarification": false,
+      "expected_unsupported": true,
+      "notes": "Current parser does not route generic page-monitor requests without URL unless it is shopping price."
+    }
+  },
+  {
+    "id": "page_monitor_012",
+    "query": "Monitor this website",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_domain": "unknown",
+      "expected_needs_clarification": false,
+      "expected_unsupported": true,
+      "notes": "Current rule parser does not infer page_monitor without a URL here."
+    }
+  },
+
+  {
+    "id": "unsupported_001",
+    "query": "Tell me a joke",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_unsupported": true
+    }
+  },
+  {
+    "id": "unsupported_002",
+    "query": "Write a poem",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_unsupported": true
+    }
+  },
+  {
+    "id": "unsupported_003",
+    "query": "Explain entropy",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_unsupported": true
+    }
+  },
+  {
+    "id": "unsupported_004",
+    "query": "Translate this sentence",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_unsupported": true
+    }
+  },
+  {
+    "id": "unsupported_005",
+    "query": "Summarize this article",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_unsupported": true
+    }
+  },
+  {
+    "id": "unsupported_006",
+    "query": "帮我写一首诗",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_unsupported": true
+    }
+  },
+  {
+    "id": "unsupported_007",
+    "query": "讲个笑话",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_unsupported": true
+    }
+  },
+  {
+    "id": "unsupported_008",
+    "query": "解释一下信息论里的熵",
+    "expected": {
+      "expected_status": "unsupported",
+      "expected_unsupported": true
+    }
+  },
+
+  {
+    "id": "clarify_001",
+    "query": "Track weather",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "weather",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "weather_connector",
+      "expected_metric_intent": "temperature",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "clarify_002",
+    "query": "Track flight prices",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "flight_price",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "flight_price_connector",
+      "expected_metric_intent": "price",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "clarify_003",
+    "query": "Track bread price",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "page_monitor",
+      "expected_source_strategy": "page_monitor",
+      "expected_metric_intent": "price",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "clarify_004",
+    "query": "Track F1 points",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "clarify_005",
+    "query": "Track Leclerc points trend",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "driver_points_trend",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  },
+  {
+    "id": "clarify_006",
+    "query": "Track Ferrari constructor points trend",
+    "expected": {
+      "expected_status": "clarification",
+      "expected_domain": "f1",
+      "expected_source_strategy": "known_connector",
+      "expected_connector": "f1_connector",
+      "expected_metric_intent": "constructor_points_trend",
+      "expected_needs_clarification": true,
+      "expected_unsupported": false
+    }
+  }
+]

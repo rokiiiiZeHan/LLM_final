@@ -3,11 +3,12 @@ from __future__ import annotations
 from typing import Any
 
 from capability_matcher import match_capability
-from clarification_merger import merge_clarification_answer
+from clarification_merger import is_cancellation_intent, looks_like_new_task, merge_clarification_answer
 from connector_retriever import get_connector, retrieve_connectors
 from entity_resolver import resolve_entities
 from llm_client import LLMPlanningError, is_deepseek_enabled
 from llm_tracking_planner import plan_with_deepseek
+from page_monitor_extraction_plan import build_page_monitor_proposal
 from pending_plan_store import create_pending_plan, delete_pending_plan, get_pending_plan, update_pending_plan
 from schemas import CardProposal, ParseTaskResponse, VisualizationConfig
 from task_planner import build_task_spec
@@ -22,16 +23,58 @@ def parse_task_with_retriever(user_query: str) -> ParseTaskResponse:
     retriever_candidates = retrieve_connectors(user_query, top_k=3)
     retrieved_names = [item["name"] for item in retriever_candidates]
     match_result = match_capability(task_spec)
+    tracking_plan = _build_rule_tracking_plan(task_spec, match_result)
+
+    if tracking_plan.source_strategy == "page_monitor":
+        return _finalize_task_plan(
+            task_spec=task_spec,
+            tracking_plan=tracking_plan,
+            retrieved_names=retrieved_names,
+            planner_source="rule_fallback",
+            llm_validation_status="rule_only",
+            planner_notes=None,
+            llm_confidence=None,
+        )
 
     if match_result["status"] == "unsupported":
-        tracking_plan = _build_rule_tracking_plan(task_spec, match_result)
+        f1_trend_downgrade = _f1_trend_downgrade(task_spec)
+        if f1_trend_downgrade is not None:
+            tracking_plan = _with_clarification(tracking_plan, [f1_trend_downgrade["question"]])
+            pending_plan_id = _save_pending_plan(
+                None,
+                task_spec,
+                tracking_plan,
+                context={
+                    "retrieved_connectors": retrieved_names,
+                    "planner_source": "rule_fallback",
+                    "llm_validation_status": "rule_only",
+                    "clarification_questions": [f1_trend_downgrade["question"]],
+                    "clarification_source": "f1_trend_downgrade",
+                    "downgrade_to": f1_trend_downgrade["downgrade_to"],
+                },
+            )
+            return ParseTaskResponse(
+                status="needs_clarification",
+                domain=task_spec.domain or "unknown",
+                entity=task_spec.target_entity,
+                intent=task_spec.operation or "unknown",
+                message=f1_trend_downgrade["message"],
+                needs_clarification=True,
+                clarification_questions=[f1_trend_downgrade["question"]],
+                retrieved_connectors=retrieved_names,
+                planner_source="rule_fallback",
+                tracking_plan=tracking_plan.model_dump(),
+                llm_validation_status="rule_only",
+                pending_plan_id=pending_plan_id,
+                pending_task_spec=task_spec.model_dump(),
+            )
         return ParseTaskResponse(
             status="unsupported",
             domain=task_spec.domain or "unknown",
             entity=task_spec.target_entity,
             intent=task_spec.operation or "unknown",
             message=_build_unsupported_message(task_spec, match_result),
-            needs_clarification=True,
+            needs_clarification=False,
             clarification_questions=[],
             retrieved_connectors=retrieved_names,
             planner_source="rule_fallback",
@@ -41,7 +84,7 @@ def parse_task_with_retriever(user_query: str) -> ParseTaskResponse:
         )
 
     if match_result["status"] == "needs_clarification":
-        questions = _build_clarification_questions(task_spec.domain or "unknown", match_result["missing_slots"])
+        questions = _build_clarification_questions(task_spec, match_result["missing_slots"])
         tracking_plan = _build_rule_tracking_plan(task_spec, match_result, clarification_questions=questions)
         pending_plan_id = _save_pending_plan(
             None,
@@ -171,7 +214,7 @@ def clarify_pending_task(
     pending_plan = get_pending_plan(pending_plan_id)
     if pending_plan is None:
         return ParseTaskResponse(
-            status="needs_restart",
+            status="expired",
             domain="unknown",
             entity=None,
             intent="unknown",
@@ -179,6 +222,34 @@ def clarify_pending_task(
             needs_clarification=False,
             clarification_questions=[],
             planner_source="rule_fallback",
+        )
+
+    if is_cancellation_intent(answer):
+        _clear_pending_plan(pending_plan_id)
+        return ParseTaskResponse(
+            status="cancelled",
+            domain=pending_plan["task_spec"].get("domain") or "unknown",
+            entity=pending_plan["task_spec"].get("target_entity"),
+            intent=pending_plan["task_spec"].get("operation") or "unknown",
+            message="Current pending tracking plan has been cancelled.",
+            needs_clarification=False,
+            clarification_questions=[],
+            planner_source=(pending_plan.get("context") or {}).get("planner_source", "rule_fallback"),
+        )
+
+    if answer and not selected_candidate_id and looks_like_new_task(answer):
+        return ParseTaskResponse(
+            status="needs_restart",
+            domain=pending_plan["task_spec"].get("domain") or "unknown",
+            entity=pending_plan["task_spec"].get("target_entity"),
+            intent=pending_plan["task_spec"].get("operation") or "unknown",
+            message="This looks like a new tracking request. Use the main input to start a new task, or cancel the current plan first.",
+            needs_clarification=True,
+            clarification_questions=pending_plan.get("context", {}).get("clarification_questions", []),
+            planner_source=(pending_plan.get("context") or {}).get("planner_source", "rule_fallback"),
+            pending_plan_id=pending_plan_id,
+            pending_task_spec=pending_plan["task_spec"],
+            tracking_plan=pending_plan["tracking_plan"],
         )
 
     updated_task_spec, updated_tracking_plan, merge_context = merge_clarification_answer(
@@ -241,7 +312,7 @@ def _finalize_task_plan(
                 pending_context=pending_context,
             )
 
-        _clear_pending_plan(pending_plan_id)
+        tracking_plan = tracking_plan.model_copy(update={"status": "ready_for_field_discovery"})
         return _build_page_monitor_response(
             task_spec=task_spec,
             tracking_plan=tracking_plan,
@@ -251,6 +322,8 @@ def _finalize_task_plan(
             resolver_result=resolver_result,
             planner_source=planner_source,
             llm_validation_status=llm_validation_status,
+            pending_plan_id=pending_plan_id,
+            pending_context=pending_context,
         )
 
     if resolver_result["status"] in {"ambiguous", "unresolved"}:
@@ -273,6 +346,28 @@ def _finalize_task_plan(
 
     match_result = match_capability(task_spec)
     if match_result["status"] == "unsupported":
+        f1_trend_downgrade = _f1_trend_downgrade(task_spec)
+        if f1_trend_downgrade is not None:
+            tracking_plan = _with_clarification(tracking_plan, [f1_trend_downgrade["question"]])
+            tracking_plan.view.preferred_view = None
+            tracking_plan.view.expected_data_kind = None
+            tracking_plan.view.expected_view_type = None
+            tracking_plan.confirmation_text = f1_trend_downgrade["question"]
+            return _build_pending_response(
+                task_spec=task_spec,
+                tracking_plan=tracking_plan,
+                retrieved_names=retrieved_names,
+                planner_source=planner_source,
+                llm_validation_status=llm_validation_status,
+                planner_notes=planner_notes,
+                llm_confidence=llm_confidence,
+                message=f1_trend_downgrade["message"],
+                questions=[f1_trend_downgrade["question"]],
+                resolver_result=resolver_result,
+                clarification_source="f1_trend_downgrade",
+                pending_plan_id=pending_plan_id,
+                pending_context={**(pending_context or {}), "downgrade_to": f1_trend_downgrade["downgrade_to"]},
+            )
         _clear_pending_plan(pending_plan_id)
         tracking_plan = _with_status(tracking_plan, "unsupported")
         return ParseTaskResponse(
@@ -281,7 +376,7 @@ def _finalize_task_plan(
             entity=task_spec.target_entity,
             intent=task_spec.operation or "unknown",
             message=_build_unsupported_message(task_spec, match_result),
-            needs_clarification=True,
+            needs_clarification=False,
             clarification_questions=[],
             retrieved_connectors=retrieved_names,
             planner_source=planner_source,
@@ -294,10 +389,7 @@ def _finalize_task_plan(
         )
 
     if match_result["status"] == "needs_clarification":
-        questions = tracking_plan.clarification_questions or _build_clarification_questions(
-            task_spec.domain or "unknown",
-            match_result["missing_slots"],
-        )
+        questions = tracking_plan.clarification_questions or _build_clarification_questions(task_spec, match_result["missing_slots"])
         tracking_plan = _with_clarification(tracking_plan, questions)
         return _build_pending_response(
             task_spec=task_spec,
@@ -417,8 +509,54 @@ def _build_page_monitor_response(
     resolver_result: dict[str, Any],
     planner_source: str,
     llm_validation_status: str,
+    pending_plan_id: str | None,
+    pending_context: dict[str, Any] | None,
 ) -> ParseTaskResponse:
-    status = tracking_plan.status
+    status = tracking_plan.status or "ready_for_field_discovery"
+    if status == "unsupported":
+        _clear_pending_plan(pending_plan_id)
+        return ParseTaskResponse(
+            status="unsupported",
+            domain=task_spec.domain or "unknown",
+            entity=task_spec.target_entity,
+            intent=task_spec.operation or "unknown",
+            message=tracking_plan.unsupported_reason or "This request is outside the supported tracking scope.",
+            needs_clarification=False,
+            clarification_questions=[],
+            unsupported_reason=tracking_plan.unsupported_reason,
+            retrieved_connectors=retrieved_names,
+            planner_source=planner_source,
+            tracking_plan=tracking_plan.model_dump(),
+            llm_confidence=llm_confidence,
+            llm_validation_status=llm_validation_status,
+            planner_notes=planner_notes,
+            **_resolver_response_fields(resolver_result),
+        )
+    if status == "ready":
+        status = "ready_for_field_discovery"
+    tracking_plan = tracking_plan.model_copy(
+        update={
+            "status": status,
+            "extraction": tracking_plan.extraction.model_copy(update={"needs_field_discovery": True}),
+        }
+    )
+    next_pending_plan_id = _save_pending_plan(
+        pending_plan_id,
+        task_spec,
+        tracking_plan,
+        context={
+            **(pending_context or {}),
+            "retrieved_connectors": retrieved_names,
+            "planner_source": planner_source,
+            "llm_validation_status": llm_validation_status,
+            "planner_notes": planner_notes,
+            "llm_confidence": llm_confidence,
+            "candidates": resolver_result.get("candidates", []),
+            "clarification_questions": tracking_plan.clarification_questions,
+            "clarification_source": "page_monitor",
+            "field_candidates": [],
+        },
+    )
     common = dict(
         domain=task_spec.domain or "unknown",
         entity=task_spec.target_entity,
@@ -429,18 +567,10 @@ def _build_page_monitor_response(
         llm_confidence=llm_confidence,
         llm_validation_status=llm_validation_status,
         planner_notes=planner_notes,
+        pending_plan_id=next_pending_plan_id,
+        pending_task_spec=task_spec.model_dump(),
         **_resolver_response_fields(resolver_result),
     )
-
-    if status == "unsupported":
-        return ParseTaskResponse(
-            status="unsupported",
-            message=tracking_plan.unsupported_reason or "This request is outside the supported tracking scope.",
-            needs_clarification=False,
-            clarification_questions=[],
-            unsupported_reason=tracking_plan.unsupported_reason,
-            **common,
-        )
 
     if status == "needs_clarification":
         questions = tracking_plan.clarification_questions or ["Please provide the public URL to monitor."]
@@ -453,8 +583,8 @@ def _build_page_monitor_response(
         )
 
     return ParseTaskResponse(
-        status=status or "ready_for_field_discovery",
-        message=tracking_plan.confirmation_text or "The page monitor plan is ready for review. No card will be created at parse time.",
+        status=status,
+        message=tracking_plan.confirmation_text or "The page monitor plan is ready. Discover fields first, then confirm card creation.",
         needs_clarification=False,
         clarification_questions=[],
         **common,
@@ -515,6 +645,48 @@ def _build_proposal(task_spec, connector_name: str, card_type: str, tracking_pla
         )
 
     if connector_name == "f1_connector":
+        required_fields = dict(task_spec.extracted_slots)
+        required_fields.setdefault("metric_intent", task_spec.metric_intent)
+        metric_intent = task_spec.metric_intent or "lap_duration"
+
+        if metric_intent in {"driver_points", "driver_standings"}:
+            driver_name = task_spec.extracted_slots.get("driver_name", task_spec.target_entity or "Selected driver")
+            return CardProposal(
+                card_type=card_type,
+                title=f"{driver_name} Driver Standings",
+                description="Track current F1 driver standings and season points for the selected driver.",
+                connector=connector_name,
+                source_type=source_type,
+                metrics=["driver_points"],
+                required_fields=required_fields,
+                visualization=VisualizationConfig(chart_type="bar", x_axis="driver_name", y_axis="points", **expected),
+            )
+
+        if metric_intent in {"constructor_points", "constructor_standings"}:
+            constructor = task_spec.extracted_slots.get("constructor", task_spec.target_entity or "Selected constructor")
+            return CardProposal(
+                card_type=card_type,
+                title=f"{constructor} Constructor Standings",
+                description="Track current F1 constructor standings and team points.",
+                connector=connector_name,
+                source_type=source_type,
+                metrics=["constructor_points"],
+                required_fields=required_fields,
+                visualization=VisualizationConfig(chart_type="bar", x_axis="constructor", y_axis="points", **expected),
+            )
+
+        if metric_intent == "race_results":
+            return CardProposal(
+                card_type=card_type,
+                title="Latest F1 Race Results",
+                description="Track the latest available F1 race result table.",
+                connector=connector_name,
+                source_type=source_type,
+                metrics=["race_results"],
+                required_fields=required_fields,
+                visualization=VisualizationConfig(chart_type="bar", x_axis="driver_name", y_axis="points", **expected),
+            )
+
         driver_name = task_spec.extracted_slots.get("driver_name", f"Driver {task_spec.extracted_slots['driver_number']}")
         return CardProposal(
             card_type=card_type,
@@ -523,7 +695,7 @@ def _build_proposal(task_spec, connector_name: str, card_type: str, tracking_pla
             connector=connector_name,
             source_type=source_type,
             metrics=["lap_duration"],
-            required_fields=dict(task_spec.extracted_slots),
+            required_fields=required_fields,
             visualization=VisualizationConfig(chart_type="line", x_axis="lap_number", y_axis="lap_duration", **expected),
         )
 
@@ -552,6 +724,16 @@ def _build_proposal(task_spec, connector_name: str, card_type: str, tracking_pla
             metrics=["latest_articles", "weekly_summary", "source_count"],
             required_fields=dict(task_spec.extracted_slots),
             visualization=VisualizationConfig(chart_type="list", **expected),
+        )
+
+    if connector_name == "page_monitor_connector":
+        extraction_plan = (tracking_plan.source.source_config if tracking_plan else {}).get("extraction_plan")
+        if not extraction_plan:
+            raise ValueError("page_monitor_connector proposal requires extraction_plan.")
+        return build_page_monitor_proposal(
+            task_spec=task_spec.model_dump(),
+            tracking_plan=tracking_plan.model_dump() if tracking_plan else {},
+            extraction_plan=extraction_plan,
         )
 
     raise ValueError(f"Unsupported matched connector: {connector_name}")
@@ -590,6 +772,12 @@ def _expected_view_metadata(task_spec, tracking_plan: TrackingPlan | None = None
             "expected_view_type": "line_chart",
             "confirmation_text": "I will create a weather forecast tracking card for the selected location.",
         }
+    if task_spec.domain == "f1" and task_spec.metric_intent in {"driver_points", "driver_standings", "constructor_points", "constructor_standings", "race_results"}:
+        return {
+            "expected_data_kind": "ranking",
+            "expected_view_type": "composite",
+            "confirmation_text": "I will create an F1 current standings or race results card for the selected subject.",
+        }
     if task_spec.domain == "f1":
         return {
             "expected_data_kind": "time_series",
@@ -627,11 +815,17 @@ def _build_success_message(task_spec: TaskSpec) -> str:
 
 
 def _build_clarification_message(task_spec: TaskSpec) -> str:
+    if task_spec.domain == "page_monitor":
+        return "This page monitoring request still needs a public URL."
     if task_spec.domain == "weather":
         return "This weather tracking request still needs a location."
     if task_spec.domain == "github":
         return "This GitHub tracking request still needs enough ranking scope information."
     if task_spec.domain == "f1":
+        if task_spec.metric_intent in {"driver_points_trend", "constructor_points_trend"}:
+            return "The current F1 connector can fetch the latest standings snapshot, but it does not support historical points trend data yet."
+        if task_spec.metric_intent in {"driver_points", "constructor_points", "points"}:
+            return "This F1 tracking request still needs a driver or constructor/team target."
         return "This F1 tracking request still needs driver information."
     if task_spec.domain == "flight_price":
         return "This flight price tracking request still needs a complete route."
@@ -640,15 +834,27 @@ def _build_clarification_message(task_spec: TaskSpec) -> str:
     return "More information is required before planning can continue."
 
 
-def _build_clarification_questions(domain: str, missing_slots: list[str]) -> list[str]:
+def _build_clarification_questions(task_spec: TaskSpec, missing_slots: list[str]) -> list[str]:
     questions: list[str] = []
+    domain = task_spec.domain or "unknown"
+    raw_query = (task_spec.raw_query or "").lower()
     for slot in missing_slots:
-        if domain == "weather" and slot == "location_name":
+        if domain == "page_monitor" and slot == "url":
+            if "nba" in raw_query and any(token in raw_query for token in ("game", "games", "score", "scores", "scoreboard")):
+                questions.append("Please provide the NBA games page URL you want to monitor, for example https://www.nba.com/games.")
+            else:
+                questions.append("Please provide the public page URL you want to monitor.")
+        elif domain == "weather" and slot == "location_name":
             questions.append("Which city or location should be tracked?")
         elif domain == "github" and slot == "days":
             questions.append("What time window should the GitHub ranking cover?")
         elif domain == "f1" and slot == "driver_number":
-            questions.append("Which F1 driver should be tracked?")
+            if task_spec.metric_intent in {"driver_points", "constructor_points", "points"} and not task_spec.target_entity:
+                questions.append("Which F1 driver or constructor/team do you want to track points for?")
+            else:
+                questions.append("Which F1 driver should be tracked?")
+        elif domain == "f1" and slot == "constructor":
+            questions.append("Which F1 constructor should be tracked?")
         elif domain == "flight_price" and slot == "origin":
             questions.append("What is the origin airport or city?")
         elif domain == "flight_price" and slot == "destination":
@@ -661,14 +867,14 @@ def _build_clarification_questions(domain: str, missing_slots: list[str]) -> lis
 
 
 def _build_unsupported_message(task_spec: TaskSpec, match_result: dict[str, Any]) -> str:
+    if task_spec.domain == "f1" and task_spec.metric_intent in {"driver_points_trend", "constructor_points_trend"}:
+        return "The current F1 connector does not support historical points trend data yet. Only the latest standings snapshot is available."
     if task_spec.domain == "sports":
         return "The current system only supports weather, GitHub trending repositories, F1 lap data, mock flight pricing, and mock news summaries."
     if task_spec.domain == "event_ticket":
         return "Event ticket price tracking is not supported by the current connector set."
-    if task_spec.domain == "shopping_price":
-        return "Commodity or food price tracking is not supported by the current connector set."
-    if task_spec.domain == "f1" and task_spec.metric_intent in {"result_or_standing", "driver_points"}:
-        return "The current F1 connector only supports lap-duration tracking, not standings or season points."
+    if task_spec.domain == "unknown":
+        return task_spec.unsupported_reason or "This request is outside the supported tracking scope."
     return task_spec.unsupported_reason or match_result.get("reason") or "This task is not supported by the current connector set."
 
 
@@ -679,15 +885,19 @@ def _build_rule_tracking_plan(
     clarification_questions: list[str] | None = None,
 ) -> TrackingPlan:
     status = "needs_clarification"
-    source_strategy = "known_connector"
+    is_page_monitor = task_spec.domain == "page_monitor"
+    source_strategy = "page_monitor" if is_page_monitor else ("known_connector" if task_spec.domain != "unknown" else "unknown")
     unsupported_reason = None
     confirmation_text = proposal.visualization.confirmation_text if proposal else None
 
     if match_result["status"] == "matched":
-        status = "ready"
+        status = "ready_for_field_discovery" if is_page_monitor else "ready"
     elif match_result["status"] == "unsupported":
         status = "unsupported"
         unsupported_reason = task_spec.unsupported_reason or match_result.get("reason")
+
+    if is_page_monitor and not confirmation_text:
+        confirmation_text = "I will inspect the public page and let you choose the exact field before creating a card."
 
     return TrackingPlan(
         task_type="tracking",
@@ -695,19 +905,25 @@ def _build_rule_tracking_plan(
         source_strategy=source_strategy,
         subject=task_spec.target_entity,
         source={
-            "source_type": get_connector(match_result.get("connector") or "")["source_type"]
-            if match_result.get("connector") and get_connector(match_result.get("connector"))
-            else None,
-            "connector": match_result.get("connector"),
+            "source_type": "web_page"
+            if is_page_monitor
+            else (
+                get_connector(match_result.get("connector") or "")["source_type"]
+                if match_result.get("connector") and get_connector(match_result.get("connector"))
+                else None
+            ),
+            "connector": "page_monitor_connector" if is_page_monitor else match_result.get("connector"),
+            "url": task_spec.extracted_slots.get("url") if is_page_monitor else None,
             "source_config": dict(task_spec.extracted_slots),
-            "access_method": "unknown",
+            "access_method": "http_fetch" if is_page_monitor else "unknown",
             "requires_login": False,
         },
         extraction={
             "target_metric": task_spec.metric_intent,
-            "metric_type": "ranking" if task_spec.domain == "github" else "number",
+            "metric_type": _rule_metric_type(task_spec),
             "fields": sorted(task_spec.extracted_slots.keys()),
-            "needs_field_discovery": False,
+            "needs_field_discovery": bool(is_page_monitor and match_result["status"] != "unsupported"),
+            "candidate_labels": list(task_spec.extracted_slots.get("candidate_labels", [])),
         },
         schedule={"cadence": "manual", "timezone": None},
         view={
@@ -781,10 +997,14 @@ def _apply_resolver_updates(
 def _resolved_target_entity(task_spec_payload: dict[str, Any]) -> str | None:
     extracted_slots = task_spec_payload.get("extracted_slots", {})
     domain = task_spec_payload.get("domain")
+    if domain == "page_monitor" and extracted_slots.get("subject_label"):
+        return str(extracted_slots["subject_label"])
     if domain == "weather" and extracted_slots.get("location_name"):
         return str(extracted_slots["location_name"])
     if domain == "f1" and extracted_slots.get("driver_name"):
         return str(extracted_slots["driver_name"])
+    if domain == "f1" and extracted_slots.get("constructor"):
+        return str(extracted_slots["constructor"])
     if domain == "flight_price":
         origin = extracted_slots.get("origin")
         destination = extracted_slots.get("destination")
@@ -819,3 +1039,51 @@ def _resolver_response_fields(resolver_result: dict[str, Any]) -> dict[str, Any]
         "resolver_candidates": resolver_result.get("candidates", []),
         "resolver_warnings": resolver_result.get("warnings", []),
     }
+
+
+def _rule_metric_type(task_spec: TaskSpec) -> str:
+    if task_spec.domain == "github":
+        return "ranking"
+    if task_spec.domain == "f1" and task_spec.metric_intent in {"driver_points_trend", "constructor_points_trend"}:
+        return "ranking"
+    if task_spec.domain == "f1" and task_spec.metric_intent in {"driver_points", "driver_standings", "constructor_points", "constructor_standings", "race_results"}:
+        return "ranking"
+    if task_spec.metric_intent == "price":
+        return "money"
+    if task_spec.metric_intent == "ranking":
+        return "ranking"
+    if task_spec.metric_intent in {"status", "stock"}:
+        return "status"
+    return "number"
+
+
+def _f1_trend_downgrade(task_spec: TaskSpec) -> dict[str, Any] | None:
+    if task_spec.domain != "f1":
+        return None
+    if task_spec.metric_intent == "driver_points_trend":
+        return {
+            "message": "当前 F1 connector 可以获取最新车手积分排名，但还没有历史积分趋势数据。",
+            "question": "当前 F1 connector 可以获取最新车手积分排名，但还没有历史积分时间序列。是否先创建当前积分排名卡片？",
+            "downgrade_to": {
+                "operation": "track_standing",
+                "metric_intent": "driver_points",
+                "preferred_view": "composite",
+                "expected_data_kind": "ranking",
+                "expected_view_type": "composite",
+                "confirmation_text": "I will track the selected driver's current standings and season points using the F1 connector.",
+            },
+        }
+    if task_spec.metric_intent == "constructor_points_trend":
+        return {
+            "message": "当前 F1 connector 可以获取最新车队积分排名，但还没有历史积分趋势数据。",
+            "question": "当前 F1 connector 可以获取最新车队积分排名，但还没有历史积分时间序列。是否先创建当前积分排名卡片？",
+            "downgrade_to": {
+                "operation": "track_standing",
+                "metric_intent": "constructor_points",
+                "preferred_view": "composite",
+                "expected_data_kind": "ranking",
+                "expected_view_type": "composite",
+                "confirmation_text": "I will track the selected constructor's current standings and season points using the F1 connector.",
+            },
+        }
+    return None

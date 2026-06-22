@@ -135,31 +135,32 @@
       ],
       "supported_card_types": [
         "f1_lap_tracker",
-        "f1_driver_performance",
-        "f1_season_performance",
-        "f1_news"
+        "f1_driver_standings",
+        "f1_constructor_standings",
+        "f1_race_results"
       ],
       "required_fields": [
-        "driver_number"
+        "metric_intent"
       ],
       "optional_fields": [
+        "driver_number",
         "session_key",
         "driver_name",
-        "driver",
+        "constructor",
         "season"
       ],
       "allowed_metrics": [
         "lap_duration",
+        "driver_points",
+        "driver_standings",
+        "constructor_points",
+        "constructor_standings",
+        "race_results",
+        "points",
+        "position",
         "lap_number",
         "driver_number",
-        "session_key",
-        "race_position",
-        "qualifying_position",
-        "points",
-        "recent_trend",
-        "latest_news",
-        "weekly_summary",
-        "position"
+        "session_key"
       ],
       "unsupported": [
         "private_team_radio",
@@ -230,6 +231,36 @@
           "team": "Williams",
           "season": "current",
           "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_constructor",
+          "constructor": "Ferrari",
+          "aliases": ["Ferrari", "法拉利"],
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_constructor",
+          "constructor": "McLaren",
+          "aliases": ["McLaren", "迈凯伦"],
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_constructor",
+          "constructor": "Mercedes",
+          "aliases": ["Mercedes", "梅赛德斯"],
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_constructor",
+          "constructor": "Red Bull",
+          "aliases": ["Red Bull", "红牛"],
+          "source": "connector_entity_index"
+        },
+        {
+          "entity_type": "f1_constructor",
+          "constructor": "Aston Martin",
+          "aliases": ["Aston Martin", "阿斯顿马丁"],
+          "source": "connector_entity_index"
         }
       ],
       "capabilities": [
@@ -237,22 +268,66 @@
           "domain": "f1",
           "object_type": "f1_driver",
           "supported_operations": [
-            "track_performance"
+            "track_performance",
+            "track_standing"
           ],
           "supported_metric_intents": [
-            "lap_duration"
+            "lap_duration",
+            "driver_points",
+            "driver_standings"
           ],
           "required_slots": [
+            "metric_intent",
             "driver_number"
           ],
           "optional_slots": [
             "driver_name",
+            "driver_number",
             "session_key"
           ],
           "output_card_types": [
-            "f1_lap_tracker"
+            "f1_lap_tracker",
+            "f1_driver_standings"
           ],
-          "notes": "Currently supports lap duration tracking. It does not support race ticket price, event ticket, or full championship standings unless additional data endpoints are added."
+          "notes": "Supports recent lap duration plus driver standings and driver points tracking."
+        },
+        {
+          "domain": "f1",
+          "object_type": "f1_constructor",
+          "supported_operations": [
+            "track_standing"
+          ],
+          "supported_metric_intents": [
+            "constructor_points",
+            "constructor_standings"
+          ],
+          "required_slots": [
+            "metric_intent",
+            "constructor"
+          ],
+          "optional_slots": [],
+          "output_card_types": [
+            "f1_constructor_standings"
+          ],
+          "notes": "Supports constructor standings and constructor points via demo-safe fixture fallback."
+        },
+        {
+          "domain": "f1",
+          "object_type": "f1_race",
+          "supported_operations": [
+            "track_result"
+          ],
+          "supported_metric_intents": [
+            "race_results"
+          ],
+          "required_slots": [
+            "metric_intent"
+          ],
+          "optional_slots": [],
+          "output_card_types": [
+            "f1_race_results"
+          ],
+          "notes": "Supports latest race results via demo-safe fixture fallback."
         }
       ]
     },
@@ -375,6 +450,101 @@
             "news_summary"
           ],
           "notes": "Supports keyword-based news summaries in the current mock stage."
+        }
+      ]
+    },
+    {
+      "name": "page_monitor_connector",
+      "status": "experimental_v1",
+      "domain": "page_monitor",
+      "official_source": "Public HTML page fetch",
+      "base_url": "",
+      "description": "Used for monitoring a selected field from a public web page without executing scripts or logging in.",
+      "example_queries": [
+        "Track the bread price on this page: https://example.com/bread",
+        "Monitor the stock status from a public product page",
+        "Track a ranking number from a public page"
+      ],
+      "supported_card_types": [
+        "page_monitor"
+      ],
+      "required_fields": [
+        "url",
+        "extraction_plan"
+      ],
+      "optional_fields": [
+        "target_metric",
+        "metric_key",
+        "metric_type",
+        "candidate_labels",
+        "selected_field",
+        "user_confirmation_completed"
+      ],
+      "allowed_metrics": [
+        "web_field",
+        "dynamic_metric",
+        "price",
+        "status",
+        "ranking",
+        "points",
+        "number",
+        "text",
+        "date",
+        "value"
+      ],
+      "unsupported": [
+        "login_required_pages",
+        "private_network_hosts",
+        "javascript_execution",
+        "browser_automation"
+      ],
+      "source_type": "experimental_source",
+      "capabilities": [
+        {
+          "domain": "page_monitor",
+          "object_type": "public_web_page",
+          "supported_operations": [
+            "track_field",
+            "monitor_value",
+            "track_change",
+            "track_price",
+            "track_status",
+            "track_ranking"
+          ],
+          "supported_metric_intents": [
+            "web_field",
+            "price",
+            "status",
+            "ranking",
+            "points",
+            "score",
+            "number"
+          ],
+          "supported_metric_types": [
+            "money",
+            "number",
+            "status",
+            "ranking",
+            "text",
+            "date",
+            "record_list",
+            "table",
+            "unknown"
+          ],
+          "required_slots": [
+            "url"
+          ],
+          "optional_slots": [
+            "target_metric",
+            "metric_key",
+            "metric_type",
+            "candidate_labels",
+            "selected_field"
+          ],
+          "output_card_types": [
+            "page_monitor"
+          ],
+          "notes": "Generic public web field monitor. Metric names are dynamic and user-confirmed. Public URL safety remains required."
         }
       ]
     }

@@ -25,6 +25,10 @@ If a page-monitor-like task is requested without a URL, return needs_clarificati
 Do not force unsupported tasks into existing connectors.
 Do not map event tickets, F1 tickets, or concert tickets into flight_price_connector.
 Do not map F1 standings, points, result, or championship tracking into lap_duration.
+Do not map constructor standings into driver_points.
+Do not map race results into page_monitor when F1 connector supports them.
+If the user explicitly asks for F1 points trend, points history, points change, or points over time, use operation=track_trend and metric_intent=driver_points_trend or constructor_points_trend.
+Do not output line_chart just because a query mentions points.
 If a weather task only gives a place name, keep the place name and let the entity resolver resolve latitude/longitude later.
 Do not invent latitude/longitude or geocoding results.
 For page_monitor, candidate_labels are hints only, not selectors.
@@ -71,7 +75,7 @@ def _tracking_plan_schema_summary() -> dict[str, Any]:
         },
         "extraction": {
             "target_metric": "metric or target field",
-            "metric_type": "number | money | status | text | ranking",
+            "metric_type": "number | money | status | text | ranking | record_list | table",
             "fields": [],
             "needs_field_discovery": False,
             "candidate_labels": [],
@@ -79,7 +83,7 @@ def _tracking_plan_schema_summary() -> dict[str, Any]:
         "schedule": {"cadence": "daily | weekly | manual | custom", "timezone": "IANA timezone or null"},
         "view": {
             "preferred_view": "line_chart | composite | table | list | metric_cards",
-            "expected_data_kind": "time_series | ranking | price_history | document_list | raw_page",
+            "expected_data_kind": "time_series | ranking | price_history | document_list | raw_page | table",
             "expected_view_type": "frontend view type",
         },
         "safety": {
@@ -108,14 +112,14 @@ def build_llm_planning_prompt(
         },
         "examples": [
             {
-                "query": "追踪石家庄天气",
+                "query": "Track weather in Shijiazhuang",
                 "expectation": {
                     "task_spec": {
                         "domain": "weather",
                         "object_type": "city_weather",
                         "operation": "track_trend",
                         "metric_intent": "weather_forecast",
-                        "extracted_slots": {"location_name": "石家庄"},
+                        "extracted_slots": {"location_name": "Shijiazhuang"},
                     },
                     "tracking_plan": {
                         "source_strategy": "known_connector",
@@ -125,23 +129,7 @@ def build_llm_planning_prompt(
                 },
             },
             {
-                "query": "追踪哥伦比亚天气",
-                "expectation": {
-                    "task_spec": {
-                        "domain": "weather",
-                        "object_type": "city_weather",
-                        "metric_intent": "weather_forecast",
-                        "extracted_slots": {"location_name": "哥伦比亚"},
-                    },
-                    "tracking_plan": {
-                        "source_strategy": "known_connector",
-                        "source": {"connector": "weather_connector"},
-                        "status": "needs_clarification_or_needs_resolution",
-                    },
-                },
-            },
-            {
-                "query": "看最近一周 Python GitHub 热门项目",
+                "query": "Show this week's Python GitHub trending repositories",
                 "expectation": {
                     "task_spec": {
                         "domain": "github",
@@ -156,7 +144,7 @@ def build_llm_planning_prompt(
                 },
             },
             {
-                "query": "追踪 Leclerc 最近的圈速",
+                "query": "Track Leclerc's recent lap times",
                 "expectation": {
                     "task_spec": {
                         "domain": "f1",
@@ -173,7 +161,7 @@ def build_llm_planning_prompt(
                 },
             },
             {
-                "query": "追踪 Leclerc 本赛季积分",
+                "query": "Track Leclerc season points",
                 "expectation": {
                     "task_spec": {
                         "domain": "f1",
@@ -185,12 +173,79 @@ def build_llm_planning_prompt(
                     "tracking_plan": {
                         "source_strategy": "known_connector",
                         "source": {"connector": "f1_connector"},
-                        "status": "unsupported_partial_or_needs_clarification",
+                        "status": "ready_or_needs_resolution",
                     },
                 },
             },
             {
-                "query": "追踪这个网页里的面包价格：https://example.com/bread",
+                "query": "Track Leclerc season points trend",
+                "expectation": {
+                    "task_spec": {
+                        "domain": "f1",
+                        "object_type": "f1_driver",
+                        "operation": "track_trend",
+                        "metric_intent": "driver_points_trend",
+                        "target_entity": "Leclerc",
+                    },
+                    "tracking_plan": {
+                        "source_strategy": "known_connector",
+                        "source": {"connector": "f1_connector"},
+                        "status": "ready_or_needs_resolution",
+                    },
+                },
+            },
+            {
+                "query": "Track Ferrari constructor points",
+                "expectation": {
+                    "task_spec": {
+                        "domain": "f1",
+                        "object_type": "f1_constructor",
+                        "operation": "track_standing",
+                        "metric_intent": "constructor_points",
+                        "target_entity": "Ferrari",
+                    },
+                    "tracking_plan": {
+                        "source_strategy": "known_connector",
+                        "source": {"connector": "f1_connector"},
+                        "status": "ready_or_needs_resolution",
+                    },
+                },
+            },
+            {
+                "query": "Track Ferrari constructor points trend",
+                "expectation": {
+                    "task_spec": {
+                        "domain": "f1",
+                        "object_type": "f1_constructor",
+                        "operation": "track_trend",
+                        "metric_intent": "constructor_points_trend",
+                        "target_entity": "Ferrari",
+                    },
+                    "tracking_plan": {
+                        "source_strategy": "known_connector",
+                        "source": {"connector": "f1_connector"},
+                        "status": "ready_or_needs_resolution",
+                    },
+                },
+            },
+            {
+                "query": "Show the latest F1 race results",
+                "expectation": {
+                    "task_spec": {
+                        "domain": "f1",
+                        "object_type": "f1_race",
+                        "operation": "track_result",
+                        "metric_intent": "race_results",
+                    },
+                    "tracking_plan": {
+                        "source_strategy": "known_connector",
+                        "source": {"connector": "f1_connector"},
+                        "status": "ready",
+                    },
+                },
+            },
+            {
+                "query": "Track the bread price on this page: https://example.com/bread",
                 "expectation": {
                     "tracking_plan": {
                         "source_strategy": "page_monitor",
@@ -201,17 +256,17 @@ def build_llm_planning_prompt(
                 },
             },
             {
-                "query": "追踪面包价格",
+                "query": "Track bread price",
                 "expectation": {
                     "tracking_plan": {
                         "source_strategy": "page_monitor",
                         "status": "needs_clarification",
-                        "clarification_questions": ["请提供页面 URL"],
+                        "clarification_questions": ["Please provide the public page URL."],
                     }
                 },
             },
             {
-                "query": "给我讲个笑话",
+                "query": "Tell me a joke",
                 "expectation": {
                     "tracking_plan": {
                         "status": "unsupported",

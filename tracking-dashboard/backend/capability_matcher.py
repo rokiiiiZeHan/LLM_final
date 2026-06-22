@@ -14,11 +14,11 @@ def match_capability(task_spec: TaskSpec, registry: dict | None = None) -> dict[
 
     if task_spec.domain == "unknown":
         return {
-            "status": "needs_clarification",
+            "status": "unsupported",
             "connector": None,
             "card_type": None,
             "score": 0.0,
-            "reason": "Unable to determine the intended task domain.",
+            "reason": task_spec.unsupported_reason or "Unable to determine the intended task domain.",
             "missing_slots": [],
             "task_spec": task_spec.model_dump(),
             "matched_capability": None,
@@ -52,13 +52,13 @@ def match_capability(task_spec: TaskSpec, registry: dict | None = None) -> dict[
 
     return {
         "status": "unsupported",
-        "connector": None,
-        "card_type": None,
+        "connector": best_match.get("connector"),
+        "card_type": best_match.get("card_type"),
         "score": best_match["score"],
         "reason": task_spec.unsupported_reason or best_match["reason"],
         "missing_slots": [],
         "task_spec": task_spec.model_dump(),
-        "matched_capability": None,
+        "matched_capability": best_match.get("matched_capability"),
     }
 
 

@@ -9,6 +9,7 @@ from connectors.f1_connector import fetch_f1_laps
 from connectors.flight_price_connector import fetch_flight_price
 from connectors.github_trending_connector import fetch_weekly_starred_repos
 from connectors.mock_fallback import connector_error_payload
+from connectors.page_monitor_connector import run_page_monitor
 from connectors.weather_connector import fetch_weather
 
 
@@ -39,6 +40,8 @@ def run_connector(connector: str, card_type: str | None = None, source_config: d
             result = fetch_f1_laps(source_config)
         elif connector == "flight_price_connector":
             result = fetch_flight_price(source_config)
+        elif connector == "page_monitor_connector":
+            result = run_page_monitor(source_config)
         else:
             return connector_error_payload(connector, f"Unsupported connector: {connector}", card_type or "")
     except Exception as exc:

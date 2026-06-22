@@ -1,0 +1,44 @@
+{
+  "source_type": "demo_fallback",
+  "race_name": "Canadian Grand Prix",
+  "race_date": "2026-06-14",
+  "last_updated": "2026-06-22",
+  "warning": "Demo fallback data used because live race results fetch was unavailable.",
+  "records": [
+    {
+      "position": 1,
+      "driver_name": "Oscar Piastri",
+      "team": "McLaren",
+      "time": "1:31:44.120",
+      "points": 25
+    },
+    {
+      "position": 2,
+      "driver_name": "Charles Leclerc",
+      "team": "Ferrari",
+      "time": "+3.022",
+      "points": 18
+    },
+    {
+      "position": 3,
+      "driver_name": "George Russell",
+      "team": "Mercedes",
+      "time": "+5.871",
+      "points": 15
+    },
+    {
+      "position": 4,
+      "driver_name": "Lewis Hamilton",
+      "team": "Ferrari",
+      "time": "+8.102",
+      "points": 12
+    },
+    {
+      "position": 5,
+      "driver_name": "Lando Norris",
+      "team": "McLaren",
+      "time": "+10.445",
+      "points": 10
+    }
+  ]
+}

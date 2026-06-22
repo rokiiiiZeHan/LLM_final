@@ -1,0 +1,50 @@
+{
+  "source_type": "demo_fallback",
+  "season": "2026",
+  "last_updated": "2026-06-22",
+  "warning": "Demo fallback data used because live standings fetch was unavailable.",
+  "records": [
+    {
+      "rank": 1,
+      "driver_name": "Lando Norris",
+      "driver_number": 4,
+      "team": "McLaren",
+      "points": 118
+    },
+    {
+      "rank": 2,
+      "driver_name": "Oscar Piastri",
+      "driver_number": 81,
+      "team": "McLaren",
+      "points": 109
+    },
+    {
+      "rank": 3,
+      "driver_name": "Charles Leclerc",
+      "driver_number": 16,
+      "team": "Ferrari",
+      "points": 96
+    },
+    {
+      "rank": 4,
+      "driver_name": "Lewis Hamilton",
+      "driver_number": 44,
+      "team": "Ferrari",
+      "points": 88
+    },
+    {
+      "rank": 5,
+      "driver_name": "George Russell",
+      "driver_number": 63,
+      "team": "Mercedes",
+      "points": 84
+    },
+    {
+      "rank": 6,
+      "driver_name": "Max Verstappen",
+      "driver_number": 1,
+      "team": "Red Bull",
+      "points": 81
+    }
+  ]
+}

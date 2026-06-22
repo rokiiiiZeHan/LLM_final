@@ -22,6 +22,7 @@ class DataSpec(BaseModel):
     description: str | None = None
     records: list[dict[str, Any]] = Field(default_factory=list)
     fields: list[DataFieldSpec] = Field(default_factory=list)
+    summary_record: dict[str, Any] | None = None
     primary_entity_key: str | None = None
     primary_measure_key: str | None = None
     time_key: str | None = None

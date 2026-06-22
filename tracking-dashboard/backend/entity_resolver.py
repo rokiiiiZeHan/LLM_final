@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from typing import Any
 import re
+from typing import Any
 
 import requests
 
@@ -57,6 +57,37 @@ PAGE_MONITOR_FALLBACK_LABELS = {
     "temperature": ["temperature", "temp", "温度"],
 }
 
+F1_CONSTRUCTOR_ALIASES = {
+    "ferrari": {"constructor": "Ferrari", "aliases": ["Ferrari", "法拉利"]},
+    "法拉利": {"constructor": "Ferrari", "aliases": ["Ferrari", "法拉利"]},
+    "mclaren": {"constructor": "McLaren", "aliases": ["McLaren", "迈凯伦"]},
+    "迈凯伦": {"constructor": "McLaren", "aliases": ["McLaren", "迈凯伦"]},
+    "mercedes": {"constructor": "Mercedes", "aliases": ["Mercedes", "梅赛德斯"]},
+    "梅赛德斯": {"constructor": "Mercedes", "aliases": ["Mercedes", "梅赛德斯"]},
+    "red bull": {"constructor": "Red Bull", "aliases": ["Red Bull", "红牛"]},
+    "redbull": {"constructor": "Red Bull", "aliases": ["Red Bull", "红牛"]},
+    "红牛": {"constructor": "Red Bull", "aliases": ["Red Bull", "红牛"]},
+    "aston martin": {"constructor": "Aston Martin", "aliases": ["Aston Martin", "阿斯顿马丁"]},
+    "阿斯顿马丁": {"constructor": "Aston Martin", "aliases": ["Aston Martin", "阿斯顿马丁"]},
+}
+
+F1_CONSTRUCTOR_ALIAS_INDEX = {
+    "ferrari": {"constructor": "Ferrari", "aliases": ["Ferrari", "\u6cd5\u62c9\u5229"]},
+    "\u6cd5\u62c9\u5229": {"constructor": "Ferrari", "aliases": ["Ferrari", "\u6cd5\u62c9\u5229"]},
+    "mclaren": {"constructor": "McLaren", "aliases": ["McLaren", "\u8fc8\u51ef\u4f26"]},
+    "\u8fc8\u51ef\u4f26": {"constructor": "McLaren", "aliases": ["McLaren", "\u8fc8\u51ef\u4f26"]},
+    "mercedes": {"constructor": "Mercedes", "aliases": ["Mercedes", "Mercedes-AMG", "Mercedes team", "\u6885\u8d5b\u5fb7\u65af", "\u5954\u9a70"]},
+    "mercedes-amg": {"constructor": "Mercedes", "aliases": ["Mercedes", "Mercedes-AMG", "Mercedes team", "\u6885\u8d5b\u5fb7\u65af", "\u5954\u9a70"]},
+    "mercedes team": {"constructor": "Mercedes", "aliases": ["Mercedes", "Mercedes-AMG", "Mercedes team", "\u6885\u8d5b\u5fb7\u65af", "\u5954\u9a70"]},
+    "\u6885\u8d5b\u5fb7\u65af": {"constructor": "Mercedes", "aliases": ["Mercedes", "Mercedes-AMG", "Mercedes team", "\u6885\u8d5b\u5fb7\u65af", "\u5954\u9a70"]},
+    "\u5954\u9a70": {"constructor": "Mercedes", "aliases": ["Mercedes", "Mercedes-AMG", "Mercedes team", "\u6885\u8d5b\u5fb7\u65af", "\u5954\u9a70"]},
+    "red bull": {"constructor": "Red Bull", "aliases": ["Red Bull", "\u7ea2\u725b"]},
+    "redbull": {"constructor": "Red Bull", "aliases": ["Red Bull", "\u7ea2\u725b"]},
+    "\u7ea2\u725b": {"constructor": "Red Bull", "aliases": ["Red Bull", "\u7ea2\u725b"]},
+    "aston martin": {"constructor": "Aston Martin", "aliases": ["Aston Martin", "\u963f\u65af\u987f\u9a6c\u4e01"]},
+    "\u963f\u65af\u987f\u9a6c\u4e01": {"constructor": "Aston Martin", "aliases": ["Aston Martin", "\u963f\u65af\u987f\u9a6c\u4e01"]},
+}
+
 GEOCODER_URL = "https://nominatim.openstreetmap.org/search"
 GEOCODER_HEADERS = {"User-Agent": "LLM-Tracking-Dashboard/1.0"}
 
@@ -64,13 +95,32 @@ GEOCODER_HEADERS = {"User-Agent": "LLM-Tracking-Dashboard/1.0"}
 def resolve_entities(task_spec: dict[str, Any], tracking_plan: dict[str, Any]) -> dict[str, Any]:
     domain = task_spec.get("domain")
     source_strategy = tracking_plan.get("source_strategy")
+
     if source_strategy == "page_monitor":
         return _resolve_page_monitor(task_spec, tracking_plan)
     if domain == "weather":
         raw_value = task_spec.get("target_entity") or task_spec.get("extracted_slots", {}).get("location_name")
         return resolve_location(raw_value or "", context={"task_spec": task_spec, "tracking_plan": tracking_plan})
     if domain == "f1":
-        raw_value = task_spec.get("target_entity") or task_spec.get("extracted_slots", {}).get("driver_name")
+        object_type = task_spec.get("object_type")
+        extracted_slots = task_spec.get("extracted_slots", {})
+        if object_type == "f1_constructor":
+            raw_value = task_spec.get("target_entity") or extracted_slots.get("constructor")
+            return resolve_f1_constructor(raw_value or "", context={"task_spec": task_spec, "tracking_plan": tracking_plan})
+        if object_type == "f1_race":
+            return {
+                "status": "resolved",
+                "entity_type": "f1_race",
+                "raw_value": task_spec.get("target_entity") or "latest_race",
+                "selected": {"race_name": task_spec.get("target_entity") or "latest_race"},
+                "candidates": [],
+                "updates": {"metric_intent": "race_results"},
+                "missing_slots": [],
+                "clarification_questions": [],
+                "warnings": [],
+                "source": "rule_inference",
+            }
+        raw_value = task_spec.get("target_entity") or extracted_slots.get("driver_name")
         return resolve_f1_driver(raw_value or "", context={"task_spec": task_spec, "tracking_plan": tracking_plan})
     if domain == "flight_price":
         extracted_slots = task_spec.get("extracted_slots", {})
@@ -101,6 +151,8 @@ def resolve_entity(entity_type: str, raw_value: str, context: dict | None = None
         return resolve_location(raw_value, context=context)
     if entity_type == "f1_driver":
         return resolve_f1_driver(raw_value, context=context)
+    if entity_type == "f1_constructor":
+        return resolve_f1_constructor(raw_value, context=context)
     if entity_type == "flight_place":
         return resolve_flight_place(raw_value, context=context)
     return {
@@ -145,9 +197,15 @@ def resolve_location(location_name: str, context: dict | None = None) -> dict[st
 def resolve_f1_driver(driver_name: str, context: dict | None = None) -> dict[str, Any]:
     raw_value = (driver_name or "").strip()
     if not raw_value:
-        return _unresolved("f1_driver", raw_value, ["driver_name"], ["Which F1 driver should be tracked?"])
+        task_spec = (context or {}).get("task_spec") or {}
+        metric_intent = task_spec.get("metric_intent")
+        if metric_intent in {"driver_points", "constructor_points", "points"}:
+            question = "Which F1 driver or constructor/team do you want to track points for?"
+        else:
+            question = "Which F1 driver should be tracked?"
+        return _unresolved("f1_driver", raw_value, ["driver_name"], [question])
 
-    connector_index = load_connector_entity_index("f1_connector")
+    connector_index = [item for item in load_connector_entity_index("f1_connector") if item.get("entity_type") == "f1_driver"]
     matches = _match_entity_candidates(raw_value, connector_index, alias_key="aliases", label_key="driver_name")
     if len(matches) == 1:
         selected = matches[0]
@@ -183,6 +241,43 @@ def resolve_f1_driver(driver_name: str, context: dict | None = None) -> dict[str
         raw_value,
         ["driver_name"],
         [f"I could not resolve the F1 driver '{raw_value}'. Please provide the full driver name."],
+        source="none",
+    )
+
+
+def resolve_f1_constructor(constructor_name: str, context: dict | None = None) -> dict[str, Any]:
+    raw_value = (constructor_name or "").strip()
+    if not raw_value:
+        return _unresolved("f1_constructor", raw_value, ["constructor"], ["Which F1 constructor should be tracked?"])
+
+    connector_index = [item for item in load_connector_entity_index("f1_connector") if item.get("entity_type") == "f1_constructor"]
+    matches = _match_entity_candidates(raw_value, connector_index, alias_key="aliases", label_key="constructor")
+    if len(matches) == 1:
+        selected = matches[0]
+        return _resolved(
+            "f1_constructor",
+            raw_value,
+            selected=selected,
+            updates={"constructor": selected["constructor"]},
+            source="connector_entity_index",
+        )
+
+    fallback = _match_entity_candidates(raw_value, _fallback_f1_constructors(), alias_key="aliases", label_key="constructor")
+    if len(fallback) == 1:
+        selected = fallback[0]
+        return _resolved(
+            "f1_constructor",
+            raw_value,
+            selected=selected,
+            updates={"constructor": selected["constructor"]},
+            source="fallback_alias",
+        )
+
+    return _unresolved(
+        "f1_constructor",
+        raw_value,
+        ["constructor"],
+        [f"I could not resolve the F1 constructor '{raw_value}'. Please provide the team name."],
         source="none",
     )
 
@@ -272,6 +367,11 @@ def _resolve_page_monitor(task_spec: dict[str, Any], tracking_plan: dict[str, An
     updates = {"candidate_labels": candidate_labels}
 
     if not url:
+        raw_query = (task_spec.get("raw_query") or "").lower()
+        if "nba" in raw_query and any(token in raw_query for token in ("game", "games", "score", "scores", "scoreboard")):
+            question = "Please provide the NBA games page URL you want to monitor, for example https://www.nba.com/games."
+        else:
+            question = "Please provide the public page URL you want to monitor."
         return {
             "status": "unresolved",
             "entity_type": "page_monitor",
@@ -280,7 +380,7 @@ def _resolve_page_monitor(task_spec: dict[str, Any], tracking_plan: dict[str, An
             "candidates": [],
             "updates": updates,
             "missing_slots": ["url"],
-            "clarification_questions": ["Please provide the public page URL you want to monitor."],
+            "clarification_questions": [question],
             "warnings": [],
             "source": "llm_output",
         }
@@ -350,19 +450,22 @@ def _normalize_location_candidates(candidates: list[dict[str, Any]], source: str
     return normalized
 
 
-def _normalize_f1_candidates(candidates: list[dict[str, Any]], source: str) -> list[dict[str, Any]]:
+def _normalize_f1_candidates(candidates: list[dict[str, Any]], source: str, *, entity_type: str = "f1_driver") -> list[dict[str, Any]]:
     normalized: list[dict[str, Any]] = []
     for index, candidate in enumerate(candidates, start=1):
+        label = candidate.get("driver_name") or candidate.get("constructor") or f"Candidate {index}"
+        updates = (
+            {"driver_name": candidate.get("driver_name"), "driver_number": candidate.get("driver_number")}
+            if entity_type == "f1_driver"
+            else {"constructor": candidate.get("constructor")}
+        )
         normalized.append(
             {
                 "id": _candidate_id(index),
-                "label": candidate.get("driver_name") or f"Driver {index}",
-                "entity_type": "f1_driver",
+                "label": label,
+                "entity_type": entity_type,
                 "source": source,
-                "updates": {
-                    "driver_name": candidate.get("driver_name"),
-                    "driver_number": candidate.get("driver_number"),
-                },
+                "updates": updates,
                 **candidate,
             }
         )
@@ -488,6 +591,18 @@ def _fallback_f1_entities() -> list[dict[str, Any]]:
         {"driver_name": "George Russell", "driver_number": 63, "aliases": ["Russell", "George Russell", "拉塞尔"]},
         {"driver_name": "Carlos Sainz", "driver_number": 55, "aliases": ["Sainz", "Carlos Sainz", "塞恩斯"]},
     ]
+
+
+def _fallback_f1_constructors() -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for entry in F1_CONSTRUCTOR_ALIAS_INDEX.values():
+        constructor = entry["constructor"]
+        if constructor in seen:
+            continue
+        seen.add(constructor)
+        items.append({"constructor": constructor, "aliases": entry["aliases"]})
+    return items
 
 
 def _resolved(entity_type: str, raw_value: str, selected: dict[str, Any], updates: dict[str, Any], source: str) -> dict[str, Any]:

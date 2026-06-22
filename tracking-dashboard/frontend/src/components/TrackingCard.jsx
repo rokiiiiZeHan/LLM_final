@@ -9,8 +9,12 @@ function connectorTone(card) {
 }
 
 function sourceLabel(card) {
-  if (card.source_type === "verified_connector") return "Verified source";
-  if (card.source_type === "experimental_source") return "Experimental";
+  const effectiveSource = card.latest_data?.source_type || card.source_type;
+  if (effectiveSource === "live" || effectiveSource === "live_json") return "Live source";
+  if (effectiveSource === "verified" || effectiveSource === "verified_connector") return "Verified source";
+  if (effectiveSource === "demo_fallback") return "Demo fallback";
+  if (effectiveSource === "static_fixture") return "Static fixture";
+  if (effectiveSource === "experimental_source") return "Experimental";
   return "Mock data";
 }
 
@@ -82,8 +86,8 @@ function MiniBarChart({ records, xKey, yKey, title }) {
   );
 }
 
-function DataTable({ records, columns }) {
-  if (!records?.length || !columns?.length) return <div className="miniList">No table data</div>;
+function DataTable({ records, columns, emptyMessage = "No table data" }) {
+  if (!records?.length || !columns?.length) return <div className="miniList">{emptyMessage}</div>;
   return (
     <div className="dataTableWrap">
       <table className="dataTable">
@@ -167,6 +171,7 @@ function renderCardByViewSpec(card) {
   const table = viewSpec.table;
   const listConfig = viewSpec.list;
   const summaryCards = viewSpec.summary_cards || [];
+  const emptyMessage = card.latest_data?.display_value || "No table data";
 
   if (viewSpec.view_type === "line_chart") {
     return (
@@ -193,7 +198,7 @@ function renderCardByViewSpec(card) {
   }
 
   if (viewSpec.view_type === "table") {
-    return <DataTable records={records} columns={table?.columns || []} />;
+    return <DataTable records={records} columns={table?.columns || []} emptyMessage={emptyMessage} />;
   }
 
   if (viewSpec.view_type === "list") {
@@ -277,7 +282,9 @@ export function TrackingCard({ card, onRefresh, onArchive, onUpdate, busy }) {
   const updated = new Date(card.updated_at).toLocaleString();
   const sources = card.latest_data?._sources || [];
   const connectorErrors = card.latest_data?._connector_errors || [];
-  const warnings = card.latest_data?._view_spec?.warnings || [];
+  const warnings = Array.from(
+    new Set([...(card.latest_data?._view_spec?.warnings || []), ...(card.latest_data?._connector_warnings || [])].filter(Boolean)),
+  );
   const [editing, setEditing] = useState(false);
 
   const renderedView = useMemo(() => renderCardByViewSpec(card), [card]);
@@ -285,7 +292,7 @@ export function TrackingCard({ card, onRefresh, onArchive, onUpdate, busy }) {
   return (
     <article className={`trackingCard ${connectorTone(card)}`}>
       <div className="cardTopline">
-        <span>{sourceLabel(card)}</span>
+        <span className="sourcePill">{sourceLabel(card)}</span>
         <span>{card.connector.replace("_connector", "")}</span>
       </div>
 

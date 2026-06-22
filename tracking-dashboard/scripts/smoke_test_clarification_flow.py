@@ -140,8 +140,8 @@ def f1_points_plan(query: str) -> dict:
             "domain": "f1",
             "object_type": "f1_driver",
             "target_entity": "Leclerc",
-            "operation": "track_standing",
-            "metric_intent": "driver_points",
+            "operation": "track_trend",
+            "metric_intent": "driver_points_trend",
             "time_scope": "season",
             "filters": {},
             "required_slots": ["driver_number"],
@@ -163,8 +163,8 @@ def f1_points_plan(query: str) -> dict:
                 "requires_login": False,
             },
             "extraction": {
-                "target_metric": "driver_points",
-                "metric_type": "number",
+                "target_metric": "driver_points_trend",
+                "metric_type": "ranking",
                 "fields": ["driver_name"],
                 "needs_field_discovery": False,
                 "candidate_labels": [],
@@ -186,7 +186,7 @@ def f1_points_plan(query: str) -> dict:
             "confirmation_text": "Create an F1 tracking card.",
             "metadata": {},
         },
-        "planner_notes": "f1 points unsupported plan",
+        "planner_notes": "f1 points trend downgrade plan",
         "confidence": 0.85,
     }
 
@@ -274,10 +274,12 @@ def main() -> None:
             json={"pending_plan_id": pending_plan_id, "answer": "https://example.com/bread"},
         )
         body = response.json()
+        assert body["status"] == "ready_for_field_discovery"
         assert body["tracking_plan"]["source_strategy"] == "page_monitor"
         assert body["tracking_plan"]["source"]["url"] == "https://example.com/bread"
         assert body["tracking_plan"]["extraction"]["needs_field_discovery"] is True
         assert not body["proposals"]
+        assert body["pending_plan_id"]
 
         llm_parser.plan_with_deepseek = weather_plan
         llm_parser.resolve_entities = fake_resolve_entities
@@ -299,17 +301,27 @@ def main() -> None:
 
         llm_parser.plan_with_deepseek = f1_points_plan
         llm_parser.resolve_entities = original_resolve_entities
-        response = client.post("/api/parse-task", json={"user_query": "追踪 Leclerc 本赛季积分"})
+        response = client.post("/api/parse-task", json={"user_query": "追踪 Leclerc 积分变动情况"})
         body = response.json()
-        assert body["status"] == "unsupported"
+        assert body["status"] == "needs_clarification"
         assert not body["proposals"]
-        assert "lap-duration" in body["message"] or body["unsupported_reason"]
+        assert body["clarification_questions"]
+
+        response = client.post(
+            "/api/clarify-task",
+            json={"pending_plan_id": body["pending_plan_id"], "answer": "可以，先创建当前积分排名卡片"},
+        )
+        body = response.json()
+        assert body["status"] == "ready"
+        assert body["proposals"]
+        assert body["proposals"][0]["visualization"]["expected_data_kind"] == "ranking"
+        assert body["proposals"][0]["visualization"]["expected_view_type"] == "composite"
 
         expired_id = store.create_pending_plan({"raw_query": "expired"}, {"status": "needs_clarification"})
         store._PENDING_PLANS[expired_id]["expires_at"] = store._PENDING_PLANS[expired_id]["created_at"] - timedelta(seconds=1)
         response = client.post("/api/clarify-task", json={"pending_plan_id": expired_id, "answer": "anything"})
         body = response.json()
-        assert body["status"] == "needs_restart"
+        assert body["status"] == "expired"
     finally:
         llm_parser.is_deepseek_enabled = original_is_enabled
         llm_parser.plan_with_deepseek = original_plan_with_deepseek

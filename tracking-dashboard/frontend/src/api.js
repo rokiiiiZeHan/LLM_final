@@ -1,5 +1,11 @@
 const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
 
+function buildApiError(message, extras = {}) {
+  const error = new Error(message);
+  Object.assign(error, extras);
+  return error;
+}
+
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, {
     headers: {
@@ -11,7 +17,12 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    throw new Error(Array.isArray(detail.detail) ? detail.detail.join(" ") : detail.detail || response.statusText);
+    const message = Array.isArray(detail.detail) ? detail.detail.join(" ") : detail.detail || response.statusText;
+    throw buildApiError(message, {
+      detail,
+      reason: detail.reason || detail.error_reason,
+      statusCode: detail.status_code || response.status,
+    });
   }
 
   return response.json();
@@ -32,6 +43,37 @@ export function clarifyTask({ pending_plan_id, answer, selected_candidate_id }) 
       answer: answer || null,
       selected_candidate_id: selected_candidate_id || null,
     }),
+  });
+}
+
+export function cancelPendingPlan(pending_plan_id) {
+  return request("/api/cancel-pending-plan", {
+    method: "POST",
+    body: JSON.stringify({ pending_plan_id }),
+  });
+}
+
+export function discoverPageMonitorFields(payload) {
+  return request("/api/page-monitor/discover-fields", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  }).then((result) => {
+    if (result.status === "error" || result.status === "expired") {
+      throw buildApiError(result.message || "Field discovery failed.", {
+        reason: result.error_reason,
+        statusCode: result.status_code,
+        finalUrl: result.final_url,
+        payload: result,
+      });
+    }
+    return result;
+  });
+}
+
+export function selectPageMonitorField({ pending_plan_id, field_id }) {
+  return request("/api/page-monitor/select-field", {
+    method: "POST",
+    body: JSON.stringify({ pending_plan_id, field_id }),
   });
 }
 

@@ -26,12 +26,22 @@ from database import (
 from llm_parser import clarify_pending_task, parse_user_task
 from connectors.connector_runner import run_connector
 from mock_connectors import generate_mock_summary, get_mock_latest_data, history_points
+from page_monitor_extraction_plan import build_extraction_plan, build_page_monitor_proposal, normalize_page_monitor_metric
+from page_monitor_fetcher import fetch_public_html
+from page_monitor_field_discovery import discover_fields_from_html
+from page_monitor_site_profiles import detect_site_profile, extract_profile_candidates
+from pending_plan_store import delete_pending_plan, get_pending_plan, update_pending_plan
 from schemas import (
+    CancelPendingPlanRequest,
+    CancelPendingPlanResponse,
     CreateCardRequest,
     CreateCardResponse,
     ClarifyTaskRequest,
     ClarifyTaskResponse,
     DeleteCardResponse,
+    PageMonitorDiscoverFieldsRequest,
+    PageMonitorDiscoverFieldsResponse,
+    PageMonitorSelectFieldRequest,
     ParseTaskRequest,
     ParseTaskResponse,
     RefreshCardResponse,
@@ -43,23 +53,34 @@ from schemas import (
     ValidationResponse,
 )
 from task_validator import validate_create_card, validate_proposal
+from tracking_plan import TrackingPlan
 
 
 def _fetch_card_data(connector: str, card_type: str, source_config: dict) -> tuple[dict, list[dict]]:
     result = run_connector(connector, card_type, source_config)
     if result.get("status") == "success":
         latest_data = dict(result.get("latest_data", {}))
+        view_spec = dict(result.get("view_spec") or {})
+        connector_warnings = list(result.get("warnings", []) or [])
+        if connector_warnings:
+            view_spec["warnings"] = list(view_spec.get("warnings") or []) + connector_warnings
         latest_data["_sources"] = result.get("sources", [])
         latest_data["_connector_errors"] = result.get("errors", [])
+        latest_data["_connector_warnings"] = connector_warnings
         latest_data["_data_spec"] = result.get("data_spec")
-        latest_data["_view_spec"] = result.get("view_spec")
+        latest_data["_view_spec"] = view_spec
         return latest_data, result.get("history_points", [])
 
     latest_data = get_mock_latest_data(card_type, source_config)
+    view_spec = dict(result.get("view_spec") or {})
+    connector_warnings = list(result.get("warnings", []) or [])
+    if connector_warnings:
+        view_spec["warnings"] = list(view_spec.get("warnings") or []) + connector_warnings
     latest_data["_sources"] = result.get("sources", [])
     latest_data["_connector_errors"] = result.get("errors", [])
+    latest_data["_connector_warnings"] = connector_warnings
     latest_data["_data_spec"] = result.get("data_spec")
-    latest_data["_view_spec"] = result.get("view_spec")
+    latest_data["_view_spec"] = view_spec
     return latest_data, history_points(card_type, latest_data)
 
 
@@ -122,6 +143,225 @@ def clarify_task(request: ClarifyTaskRequest) -> ClarifyTaskResponse:
         )
 
     return ClarifyTaskResponse.model_validate(response.model_dump())
+
+
+@app.post("/api/cancel-pending-plan", response_model=CancelPendingPlanResponse)
+def cancel_pending_plan(request: CancelPendingPlanRequest) -> CancelPendingPlanResponse:
+    delete_pending_plan(request.pending_plan_id)
+    return CancelPendingPlanResponse(message="Current pending tracking plan has been cancelled.")
+
+
+@app.post("/api/page-monitor/discover-fields", response_model=PageMonitorDiscoverFieldsResponse)
+def discover_page_monitor_fields(request: PageMonitorDiscoverFieldsRequest) -> PageMonitorDiscoverFieldsResponse:
+    pending_plan_id = request.pending_plan_id
+    pending_plan: dict | None = None
+    tracking_plan_payload: dict | None = None
+    task_spec_payload: dict | None = None
+    url = request.url
+    target_metric = request.target_metric or "value"
+    candidate_labels = list(request.candidate_labels or [])
+    context: dict = {}
+
+    if pending_plan_id:
+        pending_plan = get_pending_plan(pending_plan_id)
+        if pending_plan is None:
+            return PageMonitorDiscoverFieldsResponse(
+                status="expired",
+                pending_plan_id=None,
+                field_candidates=[],
+                message="This page monitor planning session has expired.",
+                recoverable=True,
+            )
+        tracking_plan_payload = pending_plan["tracking_plan"]
+        task_spec_payload = pending_plan["task_spec"]
+        tracking_plan = TrackingPlan.model_validate(tracking_plan_payload)
+        if tracking_plan.source_strategy != "page_monitor":
+            return PageMonitorDiscoverFieldsResponse(
+                status="error",
+                pending_plan_id=pending_plan_id,
+                field_candidates=[],
+                message="The current pending plan is not a page monitor task.",
+                recoverable=True,
+            )
+        url = url or tracking_plan.source.url
+        target_metric = tracking_plan.extraction.target_metric or target_metric
+        candidate_labels = tracking_plan.extraction.candidate_labels or candidate_labels
+        context = dict(pending_plan.get("context") or {})
+
+    if not url:
+        return PageMonitorDiscoverFieldsResponse(
+            status="error",
+            pending_plan_id=pending_plan_id,
+            field_candidates=[],
+            message="A public URL is required before field discovery can run.",
+            recoverable=True,
+            error_reason="invalid_url",
+        )
+
+    profile = detect_site_profile(url, "")
+    fetch_result = fetch_public_html(url)
+    if fetch_result.get("status") != "success":
+        if profile:
+            field_candidates = extract_profile_candidates(profile, url, "", target_metric, candidate_labels)
+            if field_candidates:
+                if pending_plan_id and tracking_plan_payload is not None:
+                    context.update(
+                        {
+                            "field_candidates": field_candidates,
+                            "last_discovery_url": url,
+                        }
+                    )
+                    if task_spec_payload is not None:
+                        update_pending_plan(pending_plan_id, task_spec_payload, tracking_plan_payload, context=context)
+                return PageMonitorDiscoverFieldsResponse(
+                    status="field_candidates",
+                    pending_plan_id=pending_plan_id,
+                    field_candidates=field_candidates,
+                    message="Select the field you want to track.",
+                    recoverable=True,
+                    final_url=url,
+                )
+        return PageMonitorDiscoverFieldsResponse(
+            status="error",
+            pending_plan_id=pending_plan_id,
+            field_candidates=[],
+            message=fetch_result.get("error", "Failed to fetch the target page."),
+            recoverable=True,
+            error_reason=fetch_result.get("error_reason"),
+            status_code=fetch_result.get("status_code"),
+            final_url=fetch_result.get("final_url"),
+        )
+
+    discovery = discover_fields_from_html(
+        html=fetch_result["html"],
+        target_metric=target_metric,
+        candidate_labels=candidate_labels,
+        url=fetch_result.get("final_url") or url,
+    )
+    field_candidates = discovery.get("field_candidates", [])
+
+    if pending_plan_id and tracking_plan_payload is not None:
+        context.update(
+            {
+                "field_candidates": field_candidates,
+                "last_discovery_url": fetch_result.get("final_url") or url,
+            }
+        )
+        if task_spec_payload is not None:
+            update_pending_plan(pending_plan_id, task_spec_payload, tracking_plan_payload, context=context)
+
+    if not field_candidates:
+        html_text = fetch_result.get("text") or ""
+        html_source = fetch_result.get("html") or ""
+        error_reason = "js_rendered_page" if len(html_text.strip()) < 40 and html_source.lower().count("<script") >= 3 else "no_field_candidates"
+        message = (
+            "This page appears to rely on JavaScript rendering, which is not supported in the safe page monitor mode."
+            if error_reason == "js_rendered_page"
+            else "No field candidates found. Try a page with visible text, tables, or static embedded data."
+        )
+        return PageMonitorDiscoverFieldsResponse(
+            status="error",
+            pending_plan_id=pending_plan_id,
+            field_candidates=[],
+            message=message,
+            recoverable=True,
+            error_reason=error_reason,
+            final_url=fetch_result.get("final_url") or url,
+        )
+
+    return PageMonitorDiscoverFieldsResponse(
+        status="field_candidates",
+        pending_plan_id=pending_plan_id,
+        field_candidates=field_candidates,
+        message="Select the field you want to track.",
+        recoverable=True,
+        final_url=fetch_result.get("final_url") or url,
+    )
+
+
+@app.post("/api/page-monitor/select-field", response_model=ParseTaskResponse)
+def select_page_monitor_field(request: PageMonitorSelectFieldRequest) -> ParseTaskResponse:
+    pending_plan = get_pending_plan(request.pending_plan_id)
+    if pending_plan is None:
+        return ParseTaskResponse(
+            status="expired",
+            domain="page_monitor",
+            entity=None,
+            intent="track_status",
+            message="This page monitor planning session has expired.",
+            needs_clarification=False,
+            clarification_questions=[],
+            planner_source="rule_fallback",
+        )
+
+    task_spec_payload = pending_plan["task_spec"]
+    tracking_plan_payload = pending_plan["tracking_plan"]
+    context = dict(pending_plan.get("context") or {})
+    field_candidates = context.get("field_candidates") or []
+    selected_field = next((item for item in field_candidates if item.get("id") == request.field_id), None)
+    if selected_field is None:
+        return ParseTaskResponse(
+            status="error",
+            domain=task_spec_payload.get("domain") or "page_monitor",
+            entity=task_spec_payload.get("target_entity"),
+            intent=task_spec_payload.get("operation") or "track_status",
+            message="The selected field is no longer available. Run field discovery again.",
+            needs_clarification=False,
+            clarification_questions=[],
+            planner_source=context.get("planner_source", "rule_fallback"),
+            pending_plan_id=request.pending_plan_id,
+            tracking_plan=tracking_plan_payload,
+        )
+
+    tracking_plan = TrackingPlan.model_validate(tracking_plan_payload)
+    normalized_metric = normalize_page_monitor_metric(tracking_plan.extraction.target_metric or "value", selected_field)
+    extraction_plan = build_extraction_plan(
+        url=tracking_plan.source.url or context.get("last_discovery_url") or "",
+        target_metric=tracking_plan.extraction.target_metric or "value",
+        candidate_labels=tracking_plan.extraction.candidate_labels,
+        field_candidate=selected_field,
+    )
+
+    tracking_plan.source.connector = "page_monitor_connector"
+    tracking_plan.source.source_config = {
+        "url": tracking_plan.source.url or extraction_plan["url"],
+        "target_metric": normalized_metric["target_metric"],
+        "metric_key": normalized_metric["metric_key"],
+        "metric_type": normalized_metric["metric_type"],
+        "candidate_labels": tracking_plan.extraction.candidate_labels,
+        "selected_field": extraction_plan["selected_field"],
+        "extraction_plan": extraction_plan,
+        "user_confirmation_completed": True,
+    }
+    tracking_plan.source.source_type = "web_page"
+    tracking_plan.source.access_method = "http_fetch"
+    tracking_plan.extraction.needs_field_discovery = False
+    tracking_plan.extraction.target_metric = normalized_metric["target_metric"]
+    tracking_plan.extraction.metric_type = normalized_metric["metric_type"]
+    tracking_plan.status = "ready"
+
+    proposal = build_page_monitor_proposal(
+        task_spec=task_spec_payload,
+        tracking_plan=tracking_plan.model_dump(),
+        extraction_plan=extraction_plan,
+    )
+    delete_pending_plan(request.pending_plan_id)
+
+    return ParseTaskResponse(
+        status="ready",
+        domain=task_spec_payload.get("domain") or "page_monitor",
+        entity=task_spec_payload.get("target_entity"),
+        intent=task_spec_payload.get("operation") or "track_status",
+        message="The page monitor proposal is ready for confirmation.",
+        proposals=[proposal],
+        needs_clarification=False,
+        clarification_questions=[],
+        planner_source=context.get("planner_source", "rule_fallback"),
+        tracking_plan=tracking_plan.model_dump(),
+        llm_validation_status=context.get("llm_validation_status"),
+        planner_notes=context.get("planner_notes"),
+        resolver_status="resolved",
+    )
 
 
 @app.post("/api/validate-task", response_model=ValidationResponse)

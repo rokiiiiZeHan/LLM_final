@@ -62,6 +62,55 @@ class ClarifyTaskResponse(ParseTaskResponse):
     pass
 
 
+class CancelPendingPlanRequest(BaseModel):
+    pending_plan_id: str
+
+
+class CancelPendingPlanResponse(BaseModel):
+    status: str = "cancelled"
+    message: str
+
+
+class PageMonitorFieldCandidate(BaseModel):
+    id: str
+    label: str
+    value: Any
+    normalized_value: Any = None
+    metric_type: str
+    unit: Optional[str] = None
+    context: Optional[str] = None
+    selector_hint: Optional[str] = None
+    confidence: float = 0.0
+    source: str = "html_text"
+    source_type: Optional[str] = None
+    warning: Optional[str] = None
+    error_reason: Optional[str] = None
+    records: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class PageMonitorDiscoverFieldsRequest(BaseModel):
+    pending_plan_id: Optional[str] = None
+    url: Optional[str] = None
+    target_metric: Optional[str] = None
+    candidate_labels: List[str] = Field(default_factory=list)
+
+
+class PageMonitorDiscoverFieldsResponse(BaseModel):
+    status: str
+    pending_plan_id: Optional[str] = None
+    field_candidates: List[PageMonitorFieldCandidate] = Field(default_factory=list)
+    message: str
+    recoverable: bool = True
+    error_reason: Optional[str] = None
+    status_code: Optional[int] = None
+    final_url: Optional[str] = None
+
+
+class PageMonitorSelectFieldRequest(BaseModel):
+    pending_plan_id: str
+    field_id: str
+
+
 class ValidationRequest(BaseModel):
     proposal: CardProposal
 

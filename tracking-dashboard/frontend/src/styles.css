@@ -295,9 +295,20 @@ h3 {
 }
 
 .cardTopline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   color: rgba(30, 38, 38, 0.62);
   font-size: 12px;
   font-weight: 820;
+}
+
+.sourcePill {
+  border-radius: 999px;
+  padding: 5px 10px;
+  color: #2b4441;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(34, 48, 49, 0.08);
 }
 
 .statRow {
@@ -621,6 +632,106 @@ time {
 .warningStack {
   display: grid;
   gap: 10px;
+}
+
+.fieldCandidateCard,
+.candidateEmptyState {
+  display: grid;
+  gap: 10px;
+  border-radius: 12px;
+  padding: 14px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(239, 246, 243, 0.94));
+  box-shadow:
+    0 12px 28px rgba(34, 42, 43, 0.06),
+    inset 0 0 0 1px rgba(28, 40, 39, 0.08);
+}
+
+.fieldCandidateHeader,
+.fieldCandidateBadgeRow,
+.fieldCandidateMeta {
+  display: flex;
+  gap: 8px;
+}
+
+.fieldCandidateHeader {
+  align-items: start;
+  justify-content: space-between;
+}
+
+.fieldCandidateHeader strong {
+  display: block;
+  color: #182123;
+  font-size: 15px;
+}
+
+.fieldCandidateHeader p,
+.fieldCandidateContext,
+.fieldCandidateHint,
+.candidateEmptyState p {
+  color: #5b6968;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.fieldCandidateMeta {
+  flex-wrap: wrap;
+}
+
+.fieldCandidateMeta span,
+.recommendedBadge,
+.confidenceBadge {
+  border-radius: 999px;
+  padding: 5px 9px;
+  font-size: 12px;
+  box-shadow: inset 0 0 0 1px rgba(34, 48, 49, 0.08);
+}
+
+.fieldCandidateMeta span,
+.confidenceBadge {
+  color: #39504d;
+  background: rgba(233, 242, 238, 0.9);
+}
+
+.recommendedBadge {
+  color: #225346;
+  background: rgba(228, 243, 214, 0.95);
+  font-weight: 800;
+}
+
+.fieldCandidateHint {
+  color: #7a8685;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.candidatePreviewList {
+  display: grid;
+  gap: 8px;
+}
+
+.candidatePreviewItem {
+  display: grid;
+  gap: 4px;
+  border-radius: 10px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow: inset 0 0 0 1px rgba(34, 48, 49, 0.08);
+}
+
+.candidatePreviewItem strong {
+  color: #172021;
+  font-size: 13px;
+}
+
+.candidatePreviewItem span {
+  color: #61706e;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.candidateEmptyState strong {
+  color: #1a2324;
+  font-size: 14px;
 }
 
 .presetCard,

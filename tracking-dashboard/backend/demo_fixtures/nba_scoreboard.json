@@ -1,0 +1,32 @@
+{
+  "source_type": "demo_fallback",
+  "last_updated": "2026-06-22",
+  "warning": "Demo fallback NBA scoreboard data used because live fetch failed.",
+  "records": [
+    {
+      "game_id": "0022601001",
+      "game_date": "2026-06-22T19:30:00Z",
+      "status": "Final",
+      "home_team": "76ers",
+      "away_team": "Knicks",
+      "home_score": 114,
+      "away_score": 144,
+      "period": 4,
+      "game_time_utc": "2026-06-22T19:30:00Z",
+      "home_leader": "Tyrese Maxey",
+      "away_leader": "Jalen Brunson"
+    },
+    {
+      "game_id": "0022601002",
+      "game_date": "2026-06-22T22:00:00Z",
+      "status": "Scheduled",
+      "home_team": "Lakers",
+      "away_team": "Celtics",
+      "home_score": null,
+      "away_score": null,
+      "period": null,
+      "game_time_utc": "2026-06-22T22:00:00Z",
+      "home_leader": null,
+      "away_leader": null
+    }
+  ]

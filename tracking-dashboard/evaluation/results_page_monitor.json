@@ -1,0 +1,88 @@
+{
+  "summary": {
+    "total_cases": 4,
+    "candidate_found_rate": 1.0,
+    "top1_hit_rate": 1.0,
+    "normalized_value_accuracy": 1.0,
+    "metric_type_accuracy": 1.0,
+    "failure_cases": []
+  },
+  "cases": [
+    {
+      "id": "bread_price",
+      "fixture": "bread_price.html",
+      "candidate_count": 2,
+      "top1": {
+        "label": "Price",
+        "value": "CNY 19.90",
+        "normalized_value": 19.9,
+        "metric_type": "money",
+        "unit": "CNY",
+        "context": "Price: CNY 19.90 | Stock: Available",
+        "selector_hint": "html > body > div.price",
+        "confidence": 0.99,
+        "source": "html_text",
+        "id": "field_6c8aa869b0"
+      },
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "stock_status",
+      "fixture": "stock_status.html",
+      "candidate_count": 1,
+      "top1": {
+        "label": "Availability",
+        "value": "Sold Out",
+        "normalized_value": "sold out",
+        "metric_type": "status",
+        "unit": null,
+        "context": "Availability: Sold out",
+        "selector_hint": "html > body > span",
+        "confidence": 0.88,
+        "source": "html_text",
+        "id": "field_5301554d07"
+      },
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "ranking_table",
+      "fixture": "ranking_table.html",
+      "candidate_count": 3,
+      "top1": {
+        "label": "Rank",
+        "value": "1",
+        "normalized_value": 1,
+        "metric_type": "ranking",
+        "unit": null,
+        "context": "Rank: 1 | Name: Team A | Points: 120",
+        "selector_hint": "table",
+        "confidence": 0.98,
+        "source": "html_table",
+        "id": "field_80708c6571"
+      },
+      "passed": true,
+      "errors": []
+    },
+    {
+      "id": "embedded_score",
+      "fixture": "embedded_score.html",
+      "candidate_count": 4,
+      "top1": {
+        "label": "homeScore",
+        "value": 102,
+        "normalized_value": 102.0,
+        "metric_type": "number",
+        "unit": null,
+        "context": "path: props.pageProps.game.homeScore | homeTeam: Team A | awayTeam: Team B | homeScore: 102 | awayScore: 98",
+        "selector_hint": "script:__NEXT_DATA__",
+        "confidence": 0.95,
+        "source": "embedded_json",
+        "id": "field_32f5d87cfc"
+      },
+      "passed": true,
+      "errors": []
+    }
+  ]
+}
