@@ -1,0 +1,483 @@
+[
+  {
+    "capability_id": "weather_forecast",
+    "connector": "weather_connector",
+    "domain": "weather",
+    "object_type": "location",
+    "operation": "track_forecast",
+    "metric_intent": "forecast",
+    "description": "Track general weather forecasts for a city or location, including conditions over the next days.",
+    "examples": [
+      "Track Singapore weather",
+      "Show Shijiazhuang forecast",
+      "Monitor Helsinki weather forecast",
+      "追踪新加坡天气",
+      "查看石家庄天气预报"
+    ],
+    "required_slots": ["location"],
+    "output_data_kind": "time_series",
+    "supported": true
+  },
+  {
+    "capability_id": "weather_temperature",
+    "connector": "weather_connector",
+    "domain": "weather",
+    "object_type": "location",
+    "operation": "track_temperature",
+    "metric_intent": "temperature",
+    "description": "Track temperature for a city or location.",
+    "examples": [
+      "Track Helsinki temperature",
+      "Show Singapore temperature",
+      "Monitor temperature in Shijiazhuang",
+      "看赫尔辛基气温",
+      "追踪新加坡温度"
+    ],
+    "required_slots": ["location"],
+    "output_data_kind": "time_series",
+    "supported": true
+  },
+  {
+    "capability_id": "github_trending_repositories",
+    "connector": "github_trending_connector",
+    "domain": "github",
+    "object_type": "repository",
+    "operation": "track_trending",
+    "metric_intent": "trending_repositories",
+    "description": "Track trending GitHub repositories for a programming language and time window.",
+    "examples": [
+      "Track top Python GitHub repositories this week",
+      "Show trending JavaScript repos",
+      "Monitor Rust repositories this month",
+      "看最近一周 Python GitHub 热门项目",
+      "追踪 GitHub 上的热门仓库"
+    ],
+    "required_slots": ["language"],
+    "output_data_kind": "ranking",
+    "supported": true
+  },
+  {
+    "capability_id": "github_repository_popularity",
+    "connector": "github_trending_connector",
+    "domain": "github",
+    "object_type": "repository",
+    "operation": "track_popularity",
+    "metric_intent": "repository_popularity",
+    "description": "Track popularity indicators for GitHub repositories such as stars or ranking among popular repositories.",
+    "examples": [
+      "Track popular Python repositories",
+      "Show repository popularity for JavaScript",
+      "Monitor GitHub star popularity",
+      "看 GitHub 仓库热度",
+      "追踪热门开源项目排名"
+    ],
+    "required_slots": ["language"],
+    "output_data_kind": "ranking",
+    "supported": true
+  },
+  {
+    "capability_id": "f1_driver_points",
+    "connector": "f1_connector",
+    "domain": "f1",
+    "object_type": "f1_driver",
+    "operation": "track_standing",
+    "metric_intent": "driver_points",
+    "description": "Track Formula 1 driver standings and current season points.",
+    "examples": [
+      "Track Leclerc season points",
+      "Show Hamilton current standings",
+      "Track Verstappen driver points",
+      "追踪勒克莱尔本赛季积分",
+      "查看车手积分榜"
+    ],
+    "required_slots": ["driver"],
+    "output_data_kind": "ranking",
+    "supported": true
+  },
+  {
+    "capability_id": "f1_constructor_points",
+    "connector": "f1_connector",
+    "domain": "f1",
+    "object_type": "f1_constructor",
+    "operation": "track_standing",
+    "metric_intent": "constructor_points",
+    "description": "Track Formula 1 constructor or team standings and season points.",
+    "examples": [
+      "Track Ferrari team points",
+      "Track Mercedes constructor points",
+      "Show McLaren constructor standings",
+      "追踪法拉利车队积分",
+      "查看迈凯伦车队排名"
+    ],
+    "required_slots": ["constructor"],
+    "output_data_kind": "ranking",
+    "supported": true
+  },
+  {
+    "capability_id": "f1_lap_duration",
+    "connector": "f1_connector",
+    "domain": "f1",
+    "object_type": "f1_driver",
+    "operation": "track_lap_duration",
+    "metric_intent": "lap_duration",
+    "description": "Track Formula 1 driver lap times or lap duration from recent sessions or races.",
+    "examples": [
+      "Track Leclerc recent lap times",
+      "Track Verstappen lap duration",
+      "Show recent F1 lap times",
+      "追踪勒克莱尔最近圈速",
+      "查看 Verstappen 最近圈速"
+    ],
+    "required_slots": ["driver"],
+    "output_data_kind": "time_series",
+    "supported": true
+  },
+  {
+    "capability_id": "f1_race_results",
+    "connector": "f1_connector",
+    "domain": "f1",
+    "object_type": "f1_race",
+    "operation": "track_results",
+    "metric_intent": "race_results",
+    "description": "Track recent Formula 1 race results, finishing order, and race summaries.",
+    "examples": [
+      "Track recent F1 race results",
+      "Show last race result",
+      "Monitor latest Formula 1 results",
+      "查看最近 F1 比赛结果",
+      "追踪上一场大奖赛结果"
+    ],
+    "required_slots": [],
+    "output_data_kind": "ranking",
+    "supported": true
+  },
+  {
+    "capability_id": "f1_driver_points_trend_unsupported",
+    "connector": "f1_connector",
+    "domain": "f1",
+    "object_type": "f1_driver",
+    "operation": "track_trend",
+    "metric_intent": "driver_points_trend",
+    "description": "Requests for Formula 1 driver points trend or points over time. The current connector does not support historical driver points time series and should ask for clarification or offer current standings instead.",
+    "examples": [
+      "Track Leclerc points trend",
+      "Track Leclerc points over time",
+      "追踪勒克莱尔积分趋势",
+      "追踪 Leclerc 积分变化情况"
+    ],
+    "required_slots": ["driver"],
+    "output_data_kind": null,
+    "supported": false
+  },
+  {
+    "capability_id": "f1_constructor_points_trend_unsupported",
+    "connector": "f1_connector",
+    "domain": "f1",
+    "object_type": "f1_constructor",
+    "operation": "track_trend",
+    "metric_intent": "constructor_points_trend",
+    "description": "Requests for Formula 1 constructor or team points trend over time. The current connector does not support historical constructor points time series and should ask for clarification or offer current standings instead.",
+    "examples": [
+      "Track Ferrari team points trend",
+      "Track Mercedes constructor points over time",
+      "追踪法拉利车队积分趋势",
+      "查看迈凯伦车队积分变化"
+    ],
+    "required_slots": ["constructor"],
+    "output_data_kind": null,
+    "supported": false
+  },
+  {
+    "capability_id": "flight_price",
+    "connector": "flight_price_connector",
+    "domain": "flight",
+    "object_type": "flight_route",
+    "operation": "track_price",
+    "metric_intent": "flight_price",
+    "description": "Track flight ticket prices for a route and travel date.",
+    "examples": [
+      "Track flight price from Shanghai to Tokyo",
+      "Monitor ticket price to Singapore",
+      "Show flight price changes",
+      "追踪机票价格",
+      "查看上海到东京航班价格"
+    ],
+    "required_slots": ["origin", "destination"],
+    "output_data_kind": "time_series",
+    "supported": true
+  },
+  {
+    "capability_id": "page_monitor_price",
+    "connector": "page_monitor_connector",
+    "domain": "page_monitor",
+    "object_type": "web_page",
+    "operation": "track_field",
+    "metric_intent": "price",
+    "description": "Track a price field on a public web page.",
+    "examples": [
+      "Track bread price on this page: https://example.com/bread",
+      "Monitor product price from this page",
+      "Track the price on a URL",
+      "追踪这个网页里的价格：https://example.com/bread",
+      "监控页面商品价格"
+    ],
+    "required_slots": ["url"],
+    "output_data_kind": "time_series",
+    "supported": true
+  },
+  {
+    "capability_id": "page_monitor_stock_status",
+    "connector": "page_monitor_connector",
+    "domain": "page_monitor",
+    "object_type": "web_page",
+    "operation": "track_field",
+    "metric_intent": "stock_status",
+    "description": "Track inventory, availability, or stock status on a public web page.",
+    "examples": [
+      "Monitor stock status on this page: https://example.com/item",
+      "Track availability from this page",
+      "Track sold out status on a URL",
+      "追踪这个页面的库存：https://example.com/item",
+      "监控网页上的是否有货"
+    ],
+    "required_slots": ["url"],
+    "output_data_kind": "status",
+    "supported": true
+  },
+  {
+    "capability_id": "page_monitor_ranking",
+    "connector": "page_monitor_connector",
+    "domain": "page_monitor",
+    "object_type": "web_page",
+    "operation": "track_field",
+    "metric_intent": "ranking",
+    "description": "Track ranking, rank, position, or leaderboard fields on a public web page.",
+    "examples": [
+      "Track ranking on this page: https://example.com/ranking",
+      "Monitor leaderboard rank from this page",
+      "Track product ranking on a URL",
+      "追踪这个网页里的排名",
+      "监控页面排行榜名次"
+    ],
+    "required_slots": ["url"],
+    "output_data_kind": "ranking",
+    "supported": true
+  },
+  {
+    "capability_id": "page_monitor_score",
+    "connector": "page_monitor_connector",
+    "domain": "page_monitor",
+    "object_type": "web_page",
+    "operation": "track_field",
+    "metric_intent": "score",
+    "description": "Track score, points, rating, or game score fields on a public web page.",
+    "examples": [
+      "Track score from this page: https://example.com/score",
+      "Track NBA games score on https://www.nba.com/games",
+      "Monitor rating score from this page",
+      "追踪这个网页里的比分",
+      "监控页面评分"
+    ],
+    "required_slots": ["url"],
+    "output_data_kind": "number",
+    "supported": true
+  },
+  {
+    "capability_id": "page_monitor_record_list",
+    "connector": "page_monitor_connector",
+    "domain": "page_monitor",
+    "object_type": "web_page",
+    "operation": "track_record_list",
+    "metric_intent": "record_list",
+    "description": "Track a list of records, table rows, fixtures, events, or scheduled games from a public web page.",
+    "examples": [
+      "Track NBA games list on https://www.nba.com/games",
+      "Monitor event list from this page",
+      "Track table records on a URL",
+      "追踪网页上的比赛列表",
+      "监控页面里的记录列表"
+    ],
+    "required_slots": ["url"],
+    "output_data_kind": "record_list",
+    "supported": true
+  },
+  {
+    "capability_id": "page_monitor_generic_field",
+    "connector": "page_monitor_connector",
+    "domain": "page_monitor",
+    "object_type": "web_page",
+    "operation": "track_field",
+    "metric_intent": "generic_field",
+    "description": "Track a generic field from a public web page when the requested metric is not price, stock status, ranking, score, or record list.",
+    "examples": [
+      "Track a value on this page",
+      "Monitor this webpage field",
+      "Track the status text on a URL",
+      "追踪这个网页里的字段",
+      "监控页面上的某个数值"
+    ],
+    "required_slots": ["url"],
+    "output_data_kind": "unknown",
+    "supported": true
+  },
+  {
+    "capability_id": "sports_team_score",
+    "connector": "future_sports_connector",
+    "domain": "sports",
+    "object_type": "sports_game",
+    "operation": "track_score",
+    "metric_intent": "team_score",
+    "description": "Track live or final team scores for sports games, such as basketball, football, or other team sports.",
+    "examples": [
+      "Track NBA team score",
+      "Monitor Lakers game score",
+      "Show football match score",
+      "Track Mercedes team score",
+      "追踪篮球比赛比分"
+    ],
+    "required_slots": ["team_or_league"],
+    "output_data_kind": "record_list",
+    "supported": false,
+    "experiment_only": true
+  },
+  {
+    "capability_id": "sports_schedule",
+    "connector": "future_sports_connector",
+    "domain": "sports",
+    "object_type": "sports_schedule",
+    "operation": "track_schedule",
+    "metric_intent": "sports_schedule",
+    "description": "Track schedules, fixtures, or upcoming games for sports leagues and teams.",
+    "examples": [
+      "Track NBA schedule",
+      "Show Lakers game schedule",
+      "Monitor football fixtures",
+      "Track basketball games calendar",
+      "追踪 NBA 赛程"
+    ],
+    "required_slots": ["team_or_league"],
+    "output_data_kind": "record_list",
+    "supported": false,
+    "experiment_only": true
+  },
+  {
+    "capability_id": "stock_price",
+    "connector": "future_market_connector",
+    "domain": "finance",
+    "object_type": "stock",
+    "operation": "track_price",
+    "metric_intent": "stock_price",
+    "description": "Track stock market price for a public company ticker or company name.",
+    "examples": [
+      "Track Apple stock price",
+      "Monitor Ferrari stock price",
+      "Show Tesla share price",
+      "Track Mercedes stock price",
+      "追踪苹果股票价格"
+    ],
+    "required_slots": ["company_or_ticker"],
+    "output_data_kind": "time_series",
+    "supported": false,
+    "experiment_only": true
+  },
+  {
+    "capability_id": "crypto_price",
+    "connector": "future_crypto_connector",
+    "domain": "finance",
+    "object_type": "crypto_asset",
+    "operation": "track_price",
+    "metric_intent": "crypto_price",
+    "description": "Track cryptocurrency price for assets such as Bitcoin or Ethereum.",
+    "examples": [
+      "Track Bitcoin price",
+      "Monitor BTC price",
+      "Show Ethereum crypto price",
+      "Track crypto asset price",
+      "追踪比特币价格"
+    ],
+    "required_slots": ["crypto_asset"],
+    "output_data_kind": "time_series",
+    "supported": false,
+    "experiment_only": true
+  },
+  {
+    "capability_id": "shopping_product_price",
+    "connector": "future_shopping_connector",
+    "domain": "shopping",
+    "object_type": "product",
+    "operation": "track_price",
+    "metric_intent": "product_price",
+    "description": "Track product prices in shopping or ecommerce contexts when no specific web page URL is provided.",
+    "examples": [
+      "Track product price",
+      "Track iPhone price",
+      "Monitor laptop price",
+      "Show shopping product price",
+      "追踪商品价格"
+    ],
+    "required_slots": ["product"],
+    "output_data_kind": "time_series",
+    "supported": false,
+    "experiment_only": true
+  },
+  {
+    "capability_id": "news_monitor",
+    "connector": "future_news_connector",
+    "domain": "news",
+    "object_type": "news_topic",
+    "operation": "track_updates",
+    "metric_intent": "news_updates",
+    "description": "Track latest news updates for a topic, company, or event.",
+    "examples": [
+      "Track latest AI news",
+      "Monitor technology news",
+      "Show breaking news about OpenAI",
+      "Track news updates",
+      "追踪最新 AI 新闻"
+    ],
+    "required_slots": ["topic"],
+    "output_data_kind": "record_list",
+    "supported": false,
+    "experiment_only": true
+  },
+  {
+    "capability_id": "course_deadline",
+    "connector": "future_course_connector",
+    "domain": "education",
+    "object_type": "course_item",
+    "operation": "track_deadline",
+    "metric_intent": "deadline",
+    "description": "Track course, assignment, project, or homework deadlines.",
+    "examples": [
+      "Monitor course deadline",
+      "Track assignment deadline",
+      "Show project due date",
+      "Track homework deadline",
+      "追踪课程截止日期"
+    ],
+    "required_slots": ["course_or_assignment"],
+    "output_data_kind": "date",
+    "supported": false,
+    "experiment_only": true
+  },
+  {
+    "capability_id": "generic_web_score",
+    "connector": "future_web_metric_connector",
+    "domain": "web_metric",
+    "object_type": "web_metric",
+    "operation": "track_score",
+    "metric_intent": "generic_score",
+    "description": "Track a generic score, rating, quality score, or numeric web metric that is not specifically a sports game score.",
+    "examples": [
+      "Track website score",
+      "Monitor quality score",
+      "Show rating score",
+      "Track page performance score",
+      "追踪网站评分"
+    ],
+    "required_slots": ["metric_name"],
+    "output_data_kind": "number",
+    "supported": false,
+    "experiment_only": true
+  }
+]

@@ -1,0 +1,21 @@
+﻿id,category,query,normalized_query,expected_capability_id,raw_rank,raw_top1,normalized_rank,normalized_top1
+retrieval_weather_001,weather,Track Singapore weather,Track Singapore weather,weather_forecast,2,weather_temperature,2,weather_temperature
+retrieval_weather_004,weather,追踪新加坡天气,追踪新加坡天气,weather_forecast,2,weather_temperature,2,weather_temperature
+retrieval_f1_driver_001,f1_driver,Track Leclerc season points,Track <F1_DRIVER> season points,f1_driver_points,1,f1_driver_points,2,f1_driver_points_trend_unsupported
+retrieval_f1_driver_004,f1_driver,追踪勒克莱尔本赛季积分,追踪<F1_DRIVER>本赛季积分,f1_driver_points,3,f1_race_results,3,f1_race_results
+retrieval_f1_constructor_002,f1_constructor,Track Mercedes constructor points,Track <F1_CONSTRUCTOR> constructor points,f1_constructor_points,2,f1_driver_points,1,f1_constructor_points
+retrieval_f1_constructor_004,f1_constructor,看法拉利车队积分,看<F1_CONSTRUCTOR>车队积分,f1_constructor_points,4,f1_driver_points,3,f1_driver_points
+retrieval_f1_constructor_005,f1_constructor,追踪迈凯伦车队排名,追踪<F1_CONSTRUCTOR>车队排名,f1_constructor_points,5,f1_driver_points,2,f1_driver_points
+retrieval_f1_trend_001,f1_trend_boundary,Track Leclerc points trend,Track <F1_DRIVER> points trend,f1_driver_points_trend_unsupported,4,f1_driver_points,1,f1_driver_points_trend_unsupported
+retrieval_f1_trend_002,f1_trend_boundary,Track Leclerc points over time,Track <F1_DRIVER> points over time,f1_driver_points_trend_unsupported,6,f1_driver_points,1,f1_driver_points_trend_unsupported
+retrieval_f1_trend_003,f1_trend_boundary,追踪勒克莱尔积分趋势,追踪<F1_DRIVER>积分趋势,f1_driver_points_trend_unsupported,10,github_trending_repositories,1,f1_driver_points_trend_unsupported
+retrieval_f1_trend_004,f1_trend_boundary,追踪法拉利车队积分趋势,追踪<F1_CONSTRUCTOR>车队积分趋势,f1_constructor_points_trend_unsupported,8,f1_driver_points,6,f1_driver_points
+retrieval_page_008,page_monitor,追踪这个页面的库存：https://example.com/item,追踪这个页面的库存：<URL>,page_monitor_stock_status,1,page_monitor_stock_status,3,page_monitor_ranking
+retrieval_price_hard_002,price_hard_negative,Track Bitcoin price,Track <CRYPTO_ASSET> price,crypto_price,1,crypto_price,3,page_monitor_price
+retrieval_price_hard_003,price_hard_negative,Track BTC price,Track <CRYPTO_ASSET> price,crypto_price,2,page_monitor_price,3,page_monitor_price
+retrieval_price_hard_004,price_hard_negative,Track iPhone price on this page: https://example.com/iphone,Track <PRODUCT> price on this page: <URL>,page_monitor_price,2,shopping_product_price,1,page_monitor_price
+retrieval_sports_hard_003,sports_score_hard_negative,Track football match score,Track <SPORT_ENTITY> match score,sports_team_score,2,f1_race_results,2,page_monitor_score
+retrieval_sports_hard_005,sports_score_hard_negative,Monitor Lakers game score,Monitor <SPORT_ENTITY> game score,sports_team_score,2,page_monitor_score,2,page_monitor_score
+retrieval_f1_hard_004,f1_hard_negative,Track Mercedes team score,Track <F1_CONSTRUCTOR> team score,sports_team_score,5,f1_race_results,7,f1_race_results
+retrieval_f1_hard_005,f1_hard_negative,Track Mercedes team points,Track <F1_CONSTRUCTOR> team points,f1_constructor_points,2,f1_driver_points,1,f1_constructor_points
+retrieval_generic_hard_004,generic_hard_negative,Track this page status: https://example.com/status,Track this page status: <URL>,page_monitor_generic_field,3,page_monitor_stock_status,3,page_monitor_ranking

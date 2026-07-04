@@ -247,7 +247,6 @@ function AssistantMessage({
                   <strong>{proposal.title}</strong>
                   <p>{proposal.description}</p>
                 </div>
-                <span>{proposal.connector}</span>
               </div>
 
               {proposal.visualization?.confirmation_text ? (
@@ -332,16 +331,22 @@ function AssistantMessage({
 }
 
 function PresetCatalog({ onCreatePreset, loading }) {
+  const [expanded, setExpanded] = useState(false);
+  const visiblePresets = expanded ? connectorPresets : connectorPresets.slice(0, 2);
+  const hiddenCount = connectorPresets.length - 2;
+
   return (
     <section className="presetCatalog">
       <div className="drawerSectionHeader">
-        <div>
-          <p className="eyebrow">Connector presets</p>
-          <h3>Direct connector cards</h3>
-        </div>
+        <h3>Presets</h3>
+        {hiddenCount > 0 ? (
+          <button type="button" className="presetToggle" onClick={() => setExpanded((current) => !current)}>
+            {expanded ? "Less" : `More presets (${hiddenCount})`}
+          </button>
+        ) : null}
       </div>
       <div className="presetList">
-        {connectorPresets.map((preset) => (
+        {visiblePresets.map((preset) => (
           <button
             key={preset.id}
             type="button"
@@ -351,7 +356,6 @@ function PresetCatalog({ onCreatePreset, loading }) {
           >
             <strong>{preset.title}</strong>
             <span>{preset.description}</span>
-            <small>{preset.connector}</small>
           </button>
         ))}
       </div>
@@ -391,22 +395,12 @@ function ChatDrawer({
       <aside className="chatDrawer">
         <div className="drawerHeader">
           <div>
-            <p className="eyebrow">AI planner</p>
-            <h2>Plan a new tracking card</h2>
+            <h2>AI Planner</h2>
+            <p>Plan a tracking card</p>
           </div>
           <button type="button" className="closeButton" onClick={onClose}>
             Close
           </button>
-        </div>
-
-        <PresetCatalog onCreatePreset={onCreatePreset} loading={loading} />
-
-        <div className="quickRow drawerQuickRow">
-          {quickStarts.map((item) => (
-            <button key={item} type="button" className="chipButton" onClick={() => onQuickStart(item)}>
-              {item}
-            </button>
-          ))}
         </div>
 
         <div className="chatStream">
@@ -425,16 +419,28 @@ function ChatDrawer({
           ))}
         </div>
 
-        <div className="composer">
-          <textarea
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Tell the assistant what to track. Example: Track Hainan to Shijiazhuang flights on August 20."
-          />
-          <button type="button" className="primaryButton" disabled={loading} onClick={onSend}>
-            {loading ? "Planning" : "Send"}
-          </button>
+        <div className="drawerComposerArea">
+          <PresetCatalog onCreatePreset={onCreatePreset} loading={loading} />
+
+          <div className="quickRow drawerQuickRow">
+            {quickStarts.slice(0, 2).map((item) => (
+              <button key={item} type="button" className="chipButton" onClick={() => onQuickStart(item)}>
+                {item}
+              </button>
+            ))}
+          </div>
+
+          <div className="composer">
+            <textarea
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="What do you want to track?"
+            />
+            <button type="button" className="primaryButton sendButton" disabled={loading || !input.trim()} onClick={onSend}>
+              {loading ? "Planning" : "Send"}
+            </button>
+          </div>
         </div>
       </aside>
     </div>
@@ -447,11 +453,10 @@ function countByConnector(cards, connector) {
 
 function buildMessageMeta(result) {
   const meta = [];
-  if (result.status) meta.push(`Response: ${result.status}`);
-  if (result.planner_source) meta.push(`Planner: ${result.planner_source}`);
-  if (result.tracking_plan?.source_strategy) meta.push(`Strategy: ${result.tracking_plan.source_strategy}`);
-  if (result.tracking_plan?.status) meta.push(`Status: ${result.tracking_plan.status}`);
-  if (result.resolver_status) meta.push(`Resolver: ${result.resolver_status}`);
+  if (result.status === "needs_clarification") meta.push("Needs details");
+  if (result.status === "ready_for_field_discovery") meta.push("Ready to inspect page");
+  if (result.status === "unsupported") meta.push("Unsupported");
+  if (result.resolver_status === "ambiguous") meta.push("Choose a match");
   return meta;
 }
 
@@ -594,7 +599,6 @@ export default function App() {
       id: "welcome",
       role: "assistant",
       text: "Describe what you want to track. I will plan first, then wait for your confirmation before creating a card.",
-      meta: ["Planner: rule_fallback"],
     },
   ]);
   const [loading, setLoading] = useState(false);

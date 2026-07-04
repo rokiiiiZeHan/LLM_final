@@ -15,3 +15,7 @@ starlette==1.1.0
 typing-extensions==4.15.0
 typing-inspection==0.4.2
 uvicorn==0.48.0
+
+# Optional offline evaluation dependency:
+# sentence-transformers is only needed for evaluation/evaluate_capability_retrieval.py.
+# Install it in backend/.venv when running that experiment.
